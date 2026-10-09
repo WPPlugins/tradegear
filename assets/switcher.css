@@ -1,0 +1,32 @@
+/* TradeGear language switcher. Deliberately not theme-aware: the switcher sits on the
+   site's own page, which is light whatever the visitor's OS setting. Defensive rules
+   (font, margin, padding, border, background, text-decoration) keep an arbitrary
+   theme's bare button/a/li styles from bleeding in. */
+.sd-switch{position:fixed;bottom:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));right:calc(16px + env(safe-area-inset-right,0px));z-index:99999;font:500 14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;letter-spacing:normal;text-transform:none;--sd-fg:#1f2328;--sd-bg:#fff;--sd-line:#d7dae0;--sd-hover:#f3f4f6;--sd-accent:#7a5c3e}
+.sd-switch *{box-sizing:border-box}
+.sd-switch-list[hidden]{display:none}
+.sd-switch-btn{display:flex;align-items:center;gap:8px;margin:0;padding:9px 13px;min-height:40px;border:1px solid var(--sd-line);border-radius:999px;background:var(--sd-bg);color:var(--sd-fg);font:inherit;cursor:pointer;text-decoration:none;text-shadow:none;box-shadow:0 1px 2px rgba(16,24,40,.06),0 6px 16px rgba(16,24,40,.10);transition:box-shadow .18s ease,transform .18s ease,border-color .18s ease}
+.sd-switch-btn:hover{border-color:#bfc4cc;transform:translateY(-1px);box-shadow:0 2px 4px rgba(16,24,40,.08),0 10px 24px rgba(16,24,40,.14)}
+.sd-switch-btn:active{transform:translateY(0)}
+.sd-switch-btn:focus-visible{outline:2px solid var(--sd-accent);outline-offset:2px}
+.sd-switch-globe{flex:none;opacity:.85}
+.sd-switch-current{white-space:nowrap}
+.sd-switch-arrow{flex:none;opacity:.6;transition:transform .18s ease}
+.sd-switch[data-open] .sd-switch-arrow{transform:rotate(180deg)}
+.sd-switch-list{position:absolute;bottom:calc(100% + 10px);right:0;margin:0;padding:6px;list-style:none;background:var(--sd-bg);border:1px solid var(--sd-line);border-radius:14px;min-width:190px;max-height:min(60vh,320px);overflow-y:auto;box-shadow:0 2px 4px rgba(16,24,40,.06),0 12px 32px rgba(16,24,40,.16);transform-origin:bottom right;animation:sd-switch-pop .16s ease}
+@keyframes sd-switch-pop{from{opacity:0;transform:translateY(6px) scale(.97)}to{opacity:1;transform:none}}
+.sd-switch-list li{margin:0;padding:0;list-style:none;background:none}
+.sd-switch-list li:before{content:none}
+.sd-switch-list a{display:flex;align-items:center;gap:9px;margin:0;padding:9px 12px;min-height:40px;border:0;border-radius:9px;background:none;color:var(--sd-fg);font:inherit;text-decoration:none;white-space:nowrap}
+.sd-switch-list a:hover,.sd-switch-list a:focus-visible{background:var(--sd-hover);color:var(--sd-fg);text-decoration:none}
+.sd-switch-list a:focus-visible{outline:2px solid var(--sd-accent);outline-offset:-2px}
+.sd-switch-tick{flex:none;display:inline-flex;width:14px;height:14px;opacity:0;color:var(--sd-accent)}
+.sd-switch-list a.sd-current{font-weight:600}
+.sd-switch-list a.sd-current .sd-switch-tick{opacity:1}
+@media (pointer:coarse){.sd-switch-btn,.sd-switch-list a{min-height:44px}}
+@media (prefers-reduced-motion:reduce){.sd-switch-btn,.sd-switch-arrow,.sd-switch-list{transition:none;animation:none}}
+.sd-switch{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.sd-switch-brand{display:inline-flex;align-items:center;margin:0;padding:3px 10px;border:1px solid var(--sd-line);border-radius:999px;background:var(--sd-bg);color:#57606a;font:500 11px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;letter-spacing:normal;text-transform:none;text-decoration:none;text-shadow:none;box-shadow:0 1px 2px rgba(16,24,40,.06)}
+.sd-switch-brand strong{margin-left:4px;color:var(--sd-accent);font-weight:600}
+.sd-switch-brand:hover,.sd-switch-brand:focus-visible{color:var(--sd-fg);text-decoration:none;border-color:#bfc4cc}
+.sd-switch-brand:focus-visible{outline:2px solid var(--sd-accent);outline-offset:2px}

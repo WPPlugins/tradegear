@@ -1,0 +1,114 @@
+#sd-assistant {
+  --sd-assistant-left: calc(24px + env(safe-area-inset-left, 0px));
+  --sd-assistant-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+  color: #fff;
+  position: relative;
+  z-index: 999999;
+}
+
+#sd-assistant [hidden] { display: none !important; }
+
+/* The language selector owns the right corner; chat uses the left. */
+#sd-assistant-launcher {
+  position: fixed;
+  left: var(--sd-assistant-left);
+  right: auto;
+  bottom: var(--sd-assistant-bottom);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 22px;
+  background: #6950b7;
+  color: #fff;
+  box-shadow: 0 3px 12px #37216726;
+  cursor: pointer;
+  font: 600 13px/1.4 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  text-transform: none;
+  letter-spacing: 0;
+  margin: 0;
+}
+
+#sd-assistant-launcher svg { flex-shrink: 0; }
+#sd-assistant-launcher:focus-visible { outline: 3px solid #a797d0; outline-offset: 4px; }
+
+#sd-assistant-panel {
+  position: fixed;
+  left: var(--sd-assistant-left);
+  right: auto;
+  bottom: calc(var(--sd-assistant-bottom) + 56px);
+  width: 360px;
+  /* A side panel, not a page: at most 560px tall, and always clear of the top of the screen,
+     where a shop keeps its header, search and cart. */
+  height: min(560px, calc(100dvh - var(--sd-assistant-bottom) - 152px));
+  border-radius: 18px;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 12px 48px #29203726;
+  border: 1px solid #e8e3f1;
+}
+
+#sd-assistant-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  max-width: none;
+}
+
+#sd-assistant-connection {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px;
+  background: #fff;
+  color: #302444;
+  text-align: center;
+  font-size: 15px;
+}
+#sd-assistant-connection button {
+  border: 0;
+  border-radius: 8px;
+  padding: 12px 18px;
+  background: #6950b7;
+  color: #fff;
+  cursor: pointer;
+}
+#sd-assistant-connection button:focus-visible { outline: 3px solid #a797d0; outline-offset: 3px; }
+
+@media (max-width: 1024px) {
+  /* Leave room for mobile shop navigation beneath the chat control. */
+  #sd-assistant {
+    --sd-assistant-left: calc(16px + env(safe-area-inset-left, 0px));
+    --sd-assistant-bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (max-width: 480px) {
+  #sd-assistant-launcher { width: 44px; padding: 10px; justify-content: center; }
+  /* Keep the translated accessible name while the small-screen button is icon-only. */
+  #sd-assistant-launcher span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  #sd-assistant-panel {
+    left: calc(10px + env(safe-area-inset-left, 0px));
+    right: calc(10px + env(safe-area-inset-right, 0px));
+    width: auto;
+    border-radius: 18px;
+  }
+}
