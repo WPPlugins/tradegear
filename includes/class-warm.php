@@ -24,7 +24,11 @@
  *    shop can take the engine most of an hour, and that is not a reason to stop.
  *
  * Each language records the generation it was warmed at ("warmed:<lang>"), so a clear or
- * a removal that reset it warms it again, and nothing else does.
+ * a removal that reset it warms it again, and nothing else does — except the engine asking:
+ * a warm-up asked for this website (TradeGear's POST /warm) arrives with the configuration
+ * pull as warm={lang: id}. The language is warmed again as if it had just arrived, and the
+ * engine is told how it went (done, waited, refused, or not_served when this website does
+ * not serve that language now). A lost answer is sent again by the next scheduled check.
  */
 
 if (!defined('ABSPATH')) { exit; }
@@ -36,6 +40,7 @@ class TradeGear_Warm
     const KEY_OPTION     = 'sd_translate_warm_key';
     const STATE          = 'warm';
     const MARK           = 'warmed:';
+    const ASKED          = 'warm_asked';   // {"pending": {lang: {id, outcome?, pages?}}, "answered": {lang: id}}
     const LIMIT          = 1000;   // pages per warm-up (filter: sd_translate_warm_limit; 0 = off)
     const STEP_SECONDS   = 20;     // work per background request
     const PAGE_TIMEOUT   = 20;
@@ -128,6 +133,7 @@ class TradeGear_Warm
      */
     public static function tick(array $config): void
     {
+        self::answer($config);
         $state = self::reconcile($config);
         $touched = (int)($state['touched'] ?? 0);
         if (!$state || $touched >= time() - self::STALE_SECONDS) { return; }
@@ -232,8 +238,9 @@ class TradeGear_Warm
                     sleep(max(0, min((int)apply_filters('sd_translate_warm_pause', self::SETTLE_PAUSE), $deadline - time())));
                 }
             }
+            $closed = [];
             $left = self::update(function (array $now) use ($epoch, $langs, $paths, $crawled, $phase, $settle_until,
-                $outstanding, $finished, $state) {
+                $outstanding, $finished, $state, &$closed) {
                 // A language added meanwhile restarted the pages: this step's place is stale.
                 if (!$now || (int)($now['epoch'] ?? 0) !== $epoch) { return $now; }
                 $now['paths'] = $paths;
@@ -246,16 +253,92 @@ class TradeGear_Warm
                 foreach ($now['langs'] as $lang => $generation) {
                     $gone = !array_key_exists($lang, $langs);
                     if ($gone || (isset($finished[$lang]) && $generation === $langs[$lang])) {
-                        if (!$gone) { TradeGear_Store::set_meta(self::MARK . $lang, (string)$generation); }
+                        if (!$gone) {
+                            TradeGear_Store::set_meta(self::MARK . $lang, (string)$generation);
+                            $closed[$lang] = $finished[$lang];
+                        }
                         unset($now['langs'][$lang]);
                     }
                 }
                 return $now['langs'] ? $now : [];
             });
+            if ($closed) { self::finished($closed, (int)$state['total'], $config); }
             return $left !== [];
         } finally {
             self::unlock('run');
         }
+    }
+
+    /**
+     * Warm-ups the engine asked for, from the configuration pull ({lang: id}). Each new one
+     * makes its language wanted again; one already taken or already answered changes nothing.
+     */
+    public static function asked(array $requests): void
+    {
+        $fresh = [];
+        foreach ($requests as $lang => $id) {
+            $lang = (string)$lang;
+            if (!TradeGear_Config::valid_language($lang) || !is_string($id) || !preg_match('/^[A-Za-z0-9_-]{8,64}$/', $id)) { continue; }
+            $fresh[$lang] = $id;
+        }
+        if (!$fresh) { return; }
+        self::update_asked(function (array $asked) use ($fresh) {
+            foreach ($fresh as $lang => $id) {
+                if (($asked['pending'][$lang]['id'] ?? '') === $id || ($asked['answered'][$lang] ?? '') === $id) { continue; }
+                $asked['pending'][$lang] = ['id' => $id];
+                TradeGear_Store::set_meta(self::MARK . $lang, '');   // not warmed at any generation: wanted again
+            }
+            return $asked;
+        });
+    }
+
+    /** Languages a step just finished ('done', 'waited', or the HTTP status that refused them). */
+    private static function finished(array $closed, int $pages, array $config): void
+    {
+        $asked = self::update_asked(function (array $asked) use ($closed, $pages) {
+            foreach ($closed as $lang => $how) {
+                if (!isset($asked['pending'][$lang]) || isset($asked['pending'][$lang]['outcome'])) { continue; }
+                $asked['pending'][$lang]['outcome'] = is_int($how) ? 'refused' : (string)$how;
+                $asked['pending'][$lang]['pages'] = $pages;
+            }
+            return $asked;
+        });
+        if (!empty($asked['pending'])) { self::answer($config); }
+    }
+
+    /**
+     * Tell the engine how each warm-up it asked for went. A language this website does not
+     * serve now is answered at once; one still warming waits. An answer the engine took, or
+     * refused for good, is not sent again; one that was lost is, at the next check.
+     */
+    public static function answer(array $config): void
+    {
+        $asked = self::load_asked();
+        if (empty($asked['pending'])) { return; }
+        $eligible = self::eligible($config);
+        $running = (array)(self::load()['langs'] ?? []);
+        $sent = [];
+        foreach ((array)$asked['pending'] as $lang => $request) {
+            $outcome = $request['outcome'] ?? null;
+            if ($outcome === null && !array_key_exists($lang, $eligible)) { $outcome = 'not_served'; }
+            // Warmed again since it was asked for, by a step that did not note it.
+            if ($outcome === null && !array_key_exists($lang, $running)
+                && TradeGear_Store::get_meta(self::MARK . $lang, '') === (string)$eligible[$lang]) { $outcome = 'done'; }
+            if ($outcome === null) { continue; }
+            $code = TradeGear_Client::report_warm($config, (string)$lang, (string)$request['id'], (string)$outcome,
+                isset($request['pages']) ? (int)$request['pages'] : null);
+            if ($code === 200 || ($code >= 400 && $code < 500 && !in_array($code, [408, 429], true))) {
+                $sent[$lang] = (string)$request['id'];
+            }
+        }
+        if (!$sent) { return; }
+        self::update_asked(function (array $asked) use ($sent) {
+            foreach ($sent as $lang => $id) {
+                if (($asked['pending'][$lang]['id'] ?? '') === $id) { unset($asked['pending'][$lang]); }
+                $asked['answered'][$lang] = $id;
+            }
+            return $asked;
+        });
     }
 
     /** Where a warm-up stands, for the settings page. */
@@ -371,6 +454,26 @@ class TradeGear_Warm
     {
         $state = json_decode(TradeGear_Store::get_meta(self::STATE, ''), true);
         return is_array($state) && !empty($state['langs']) ? $state : [];
+    }
+
+    private static function load_asked(): array
+    {
+        $asked = json_decode(TradeGear_Store::get_meta(self::ASKED, ''), true);
+        $asked = is_array($asked) ? $asked : [];
+        return ['pending' => (array)($asked['pending'] ?? []), 'answered' => (array)($asked['answered'] ?? [])];
+    }
+
+    /** The engine's requests, read-modify-written under their own short lock. */
+    private static function update_asked(callable $change): array
+    {
+        if (!self::lock('asked', 5)) { return self::load_asked(); }
+        try {
+            $asked = $change(self::load_asked());
+            TradeGear_Store::set_meta(self::ASKED, (string)wp_json_encode($asked));
+            return $asked;
+        } finally {
+            self::unlock('asked');
+        }
     }
 
     /** Read-modify-write under a short lock, so a step and a new language cannot lose each other's change. */

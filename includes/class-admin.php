@@ -487,7 +487,8 @@ class TradeGear_Admin
         <p class="description" data-tradegear-service-links>
             <a href="<?php echo esc_url(self::account_url()); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e('Your account', 'tradegear'); ?></a> ·
             <a href="<?php echo esc_url(TradeGear_Config::document_url('privacy')); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e('Privacy policy', 'tradegear'); ?></a> ·
-            <a href="<?php echo esc_url(TradeGear_Config::document_url('terms')); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e('Service terms', 'tradegear'); ?></a>
+            <a href="<?php echo esc_url(TradeGear_Config::document_url('terms')); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e('Service terms', 'tradegear'); ?></a> ·
+            <a href="<?php echo esc_url('mailto:' . TradeGear_Config::CONTACT_EMAIL); ?>"><?php esc_html_e('Contact', 'tradegear'); ?></a>
         </p>
         </div>
         <?php

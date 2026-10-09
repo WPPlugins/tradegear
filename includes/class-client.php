@@ -128,6 +128,24 @@ class TradeGear_Client
     }
 
     /**
+     * Tell the engine how a warm-up it asked for went (POST /warm/report). Returns the HTTP
+     * status, 0 when the engine could not be reached.
+     */
+    public static function report_warm(array $config, string $lang, string $id, string $outcome, ?int $pages): int
+    {
+        $engine = rtrim((string)($config['engine_url'] ?? ''), '/');
+        $token = (string)($config['token'] ?? '');
+        if ($engine === '' || $token === '' || !function_exists('wp_remote_post')) { return 0; }
+        $body = ['site' => (string)($config['site'] ?? ''), 'lang' => $lang, 'id' => $id, 'outcome' => $outcome];
+        if ($pages !== null) { $body['pages'] = $pages; }
+        $res = wp_remote_post($engine . '/warm/report', [
+            'headers' => ['Authorization' => 'Bearer ' . $token, 'Content-Type' => 'application/json'],
+            'body' => wp_json_encode($body), 'timeout' => 10, 'sslverify' => true, 'redirection' => 0,
+        ]);
+        return is_wp_error($res) ? 0 : (int)wp_remote_retrieve_response_code($res);
+    }
+
+    /**
      * Cron tick: GET /changes?site&lang&since&limit=500 for each enabled
      * language; upsert items; persist the new version watermark. Returns
      * the number of items applied.
@@ -228,6 +246,8 @@ class TradeGear_Client
         if (!empty($data['managed'])) {
             TradeGear_Config::apply_languages((string)($data['source'] ?? 'en'), $data['targets']);
         }
+        // Warm-ups TradeGear asked this website for: warmed again, and answered (TradeGear_Warm).
+        if (is_array($data['warm'] ?? null)) { TradeGear_Warm::asked($data['warm']); }
         return self::configuration_result($config, 'ok');
     }
 

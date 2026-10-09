@@ -4,9 +4,10 @@
  *
  * TradeGear_Gate::decide() is a pure function (table-tested) deciding whether THIS
  * request is translated. The gate covers everything the plugin does — not
- * just the swap: no router rewrite, no link prefixing, no hreflang, no
- * sitemap mirror, no AJAX fragment translation, no tradegear_lang cookie unless the
- * result is 'translate'.
+ * just the swap: no link prefixing, no hreflang, no sitemap mirror, no AJAX
+ * fragment translation, no tradegear_lang cookie unless the result is 'translate'.
+ * The router rewrite has its own rule, TradeGear_Gate::routes(): only for a visitor
+ * the plugin serves that language to.
  *
  * Gate table (plan §Test mode):
  *   mode  | path allowlisted | visitor authorised | result
@@ -81,6 +82,24 @@ class TradeGear_Gate
             return self::TRANSLATE;
         }
         return self::PASSTHROUGH;
+    }
+
+    /**
+     * Whether an address under a language prefix is the plugin's to route (strip the
+     * prefix, so WordPress serves the page behind it). Only for a visitor the plugin
+     * serves that language to: anyone in live mode, an authorised visitor in test mode.
+     * Otherwise the address is left as it came and WordPress, or whatever else serves that
+     * prefix (Weglot before a cutover), answers it as if the plugin were not there: a fresh
+     * install in mode off answered every /es/… address with the English page.
+     *
+     * Live mode routes its excluded paths too: links on translated pages keep the prefix
+     * (/es/checkout/), and the page behind it is served untranslated.
+     */
+    public static function routes(string $mode, string $lang, bool $visitor_auth, array $config): bool
+    {
+        if ($lang === '' || !in_array($lang, TradeGear_Config::enabled_languages($config), true)) { return false; }
+        if ($mode === 'live') { return true; }
+        return $mode === 'test' && $visitor_auth && in_array($lang, (array)($config['test_languages'] ?? []), true);
     }
 
     /** Path matches a live-mode exclusion (exact or self-or-child prefix). */

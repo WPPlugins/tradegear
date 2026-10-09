@@ -216,6 +216,9 @@ class TradeGear_Config
      *  reaches this can send an administrator anywhere else. An unknown name returns ''
      *  rather than a link to somewhere plausible. The paths match src/legal.py, which
      *  serves them. */
+    /** Where an owner writes to TradeGear (the readme and the settings page say it). */
+    const CONTACT_EMAIL = 'info.tradegear@gmail.com';
+
     public static function document_url(string $document): string
     {
         $paths = [

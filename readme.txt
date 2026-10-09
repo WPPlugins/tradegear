@@ -4,7 +4,7 @@ Tags: translation, multilingual, customer support, chatbot, woocommerce
 Requires at least: 6.9
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.13.3
+Stable tag: 0.13.4
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -19,7 +19,7 @@ TradeGear translates your WordPress and WooCommerce site with AI and answers you
 = Your whole website, in a familiar language =
 
 * Visitors choose their language from a switcher on your pages, and translated pages are served from a local translation store on your own server.
-* Language links and translated sitemap support help each language get found.
+* Language links and translated sitemaps — WordPress's own, Yoast SEO's or Rank Math's — help each language get found.
 * Protect brand names and key terms, set preferred translations, and review and improve wording from your dashboard.
 * Test mode and search-engine indexability are controlled from WordPress, so you can preview a language before customers see it.
 * Turn languages off with a retention period, or clear a translation batch explicitly.
@@ -53,10 +53,10 @@ The plugin communicates with these services as follows:
 
 * Connecting: when an administrator submits a connection code, the plugin sends the code and site origin to the assistant service. The service verifies domain control using a temporary public challenge on your site, then returns site-scoped credentials. Those credentials remain on the WordPress server.
 * Account navigation: opening the dashboard or signup link sends your public website origin and WordPress setup URL to the TradeGear website so it can prefill the domain and offer a return link. No connection code or stored credential is included. This navigation hint is retained in the browser tab for up to 24 hours and can be dismissed with "Use a different website".
-* Translation: when translation is enabled, the plugin sends extracted page text, selected attributes/metadata, page URLs, source/target languages and the site identifier to the translation API. It polls for translated text and account language settings using the site's credential. Account-setting refreshes also communicate with that API once configured. Checkout and WordPress administration, login and REST API paths are excluded by default. Form labels, headings, button text and input placeholders are translated like any other page text; text typed into a field is not sent. Style, code, preformatted, textarea, noscript, SVG, iframe and template content is skipped, while string values inside page scripts can be collected. Account and order pages are not excluded automatically, so add a path exclusion for any page that shows a person their own information. When a language is added, cleared or restored, the plugin also asks for the text of the website's public pages in the background — the home page, pages, product and post categories, products, posts and other public content, up to 1,000 pages, fetched from the site itself — so they are translated before a visitor opens them. This counts toward the word allowance. The sd_translate_warm_limit filter changes the number of pages; returning 0 turns it off, and pages are then translated when first visited.
+* Translation: when translation is enabled, the plugin sends extracted page text, selected attributes/metadata, page URLs, source/target languages and the site identifier to the translation API. It polls for translated text and account language settings using the site's credential. Account-setting refreshes also communicate with that API once configured. Checkout and WordPress administration, login and REST API paths are excluded by default. Form labels, headings, button text and input placeholders are translated like any other page text; text typed into a field is not sent. Style, code, preformatted, textarea, noscript, SVG, iframe and template content is skipped, while string values inside page scripts can be collected. Account and order pages are not excluded automatically, so add a path exclusion for any page that shows a person their own information. When a language is added, cleared or restored, the plugin also asks for the text of the website's public pages in the background — the home page, pages, product and post categories, products, posts and other public content, up to 1,000 pages, fetched from the site itself — so they are translated before a visitor opens them. TradeGear can also ask the website to do this again for a language; the plugin then reports to the translation API how it went: the language, the number of pages and whether it finished. This counts toward the word allowance. The sd_translate_warm_limit filter changes the number of pages; returning 0 turns it off, and pages are then translated when first visited.
 * Knowledge synchronization: only after enabling it, the plugin periodically sends public pages and/or published, catalogue-visible products to the assistant service. This includes titles, descriptions, URLs, prices and stock status. It excludes drafts, private/password-protected content, hidden products, configured page exclusions and WooCommerce cart, checkout and account pages. Updates and removals are synchronized. The regular check is weekly, with changes queued for earlier synchronization through WordPress cron. Switching knowledge synchronization off asks the assistant service to forget everything this website sent it.
 * Chat: opening the launcher loads the hosted TradeGear chat page in an iframe. Sending a message forwards the message, requested language, random visitor/session identifier and request identifier through WordPress to the assistant service. The iframe receives normal browser network information, including the visitor's IP address. The plugin does not send the WordPress administrator key, orders or customer records to the chat page.
-* SEO verification: only when requested by an administrator, the plugin fetches the site's own pages, robots.txt, feed and sitemaps to report translation/SEO problems.
+* SEO verification: only when requested by an administrator, the plugin fetches the site's own pages, robots.txt, feed and sitemaps to report translation/SEO problems. It follows redirects only when they stay on the site.
 * Deactivation: switching the plugin off sends the site identifier and a short reason (deactivated or uninstalled) to the translation API, and switching it back on sends the same two fields with reason activated. Nothing else is included — no page text, no visitor data and no credentials beyond the site's own. The service uses it to pause or resume this website, including its billing.
 
 Local cookies: tradegear_lang remembers the selected language for 30 days; tradegear_test authorizes a test-link visitor; tradegear_assistant_visitor is a signed, random assistant session cookie lasting up to seven days. Local hashed rate-limit counters protect chat. Site owners should describe the enabled services and cookies in their site's privacy notice. AI answers and translations can be inaccurate; review important business content.
@@ -64,6 +64,7 @@ Local cookies: tradegear_lang remembers the selected language for 30 days; trade
 Service information and account signup: https://app.tradegear.org/translations
 Privacy policy: https://app.tradegear.org/translations/privacy
 Service terms: https://app.tradegear.org/translations/terms
+Contact: info.tradegear@gmail.com
 
 == Installation ==
 
@@ -116,10 +117,23 @@ Yes. Internal option names, REST routes and hook names keep their sd_translate p
 = What happens when I deactivate or delete the plugin? =
 Deactivation removes scheduled jobs and stops the plugin's local features, and it tells TradeGear that this website has left. The service then pauses the site: it stops serving translations and assistant answers for it and stops synchronizing its knowledge, and it pauses subscription billing, so an invoice raised while the site is paused is voided rather than charged. Nothing is erased and the subscription is not cancelled — settings, local translation tables, remote translations and remote business knowledge are all retained. Activating the plugin again reports the website as back and resumes both on the same credentials, so there is no re-pairing. Deleting the plugin reports the same thing once more and erases nothing either. Manage remote data and billing in your TradeGear dashboard. Back up your database before manually deleting retained sd_translate options or the tradegear_translations / tradegear_meta tables (named sd_translations / sd_meta before 0.13.0; an upgrade renames them and keeps every row).
 
+= How do I get help? =
+Email info.tradegear@gmail.com, or post in this plugin's support forum on WordPress.org. The settings page has the same Contact link.
+
+= Does it work with Yoast SEO or Rank Math? =
+Yes. When one of them serves the sitemaps, each language's sitemap at /es/sitemap_index.xml (for Spanish) lists that language's pages, and the SEO verification checks those sitemaps.
+
 = Are developer files or credentials included? =
 No. The distribution includes the PHP source, readable JavaScript/CSS, this readme and the GPL licence. Tests, private configuration and credentials are excluded.
 
 == Changelog ==
+
+= 0.13.4 =
+* Installing or activating the plugin no longer changes any address on your site. Language addresses such as /es/ are handled only while translation is live, or in test mode for you and test-link visitors. Before, a fresh install answered every /es/ address with the untranslated page, which could take those addresses over from another translation plugin.
+* Yoast SEO and Rank Math sitemaps list translated pages under their language again; 0.13.3 served them unchanged.
+* SEO verification follows the redirect Yoast SEO and Rank Math put on WordPress's sitemap, reads each language's first sitemap of pages, and reports every address the site does not serve instead of leaving it out of the report. Each line is named after what it checks.
+* TradeGear can ask the website to warm a language again: the plugin runs its usual warm-up and reports back when it is done.
+* A Contact link on the settings page: info.tradegear@gmail.com.
 
 = 0.13.3 =
 * Requires WordPress 6.9 or later. Translated pages and the language switcher now go through WordPress's own template output buffer instead of a buffer the plugin opened itself.
@@ -181,6 +195,9 @@ No. The distribution includes the PHP source, readable JavaScript/CSS, this read
 * Link the account page, privacy policy and service terms from the settings page, and correct the translation disclosure in this readme.
 
 == Upgrade Notice ==
+
+= 0.13.4 =
+Translated sitemaps with Yoast SEO and Rank Math, an SEO verification that reports every address, and no /es/ addresses taken over before translation is switched on. Recommended for every site.
 
 = 0.13.3 =
 Requires WordPress 6.9 or later: translated pages now use WordPress's own template output buffer.

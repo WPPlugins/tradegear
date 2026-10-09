@@ -11,6 +11,13 @@
  *   TradeGear_SEO_Check::analyze($responses, $config)   pure: the assertions
  *   TradeGear_SEO_Check::run($config, $fetch)           loopback fetch + analyze
  *
+ * Every address it asks for is accounted for in the report. One the site does not serve
+ * is a line of its own (a translated sitemap that is not there fails; a feed a shop
+ * switched off is only noted), never a check quietly left out: with Yoast SEO or Rank
+ * Math serving the sitemaps, the check used to drop every sitemap line and report a pass.
+ * WordPress's sitemap address redirects to theirs, so redirects that stay on the site are
+ * followed, and each language's first sitemap of pages is read as well as its index.
+ *
  * The analyzer never calls WordPress, so the test suite pins every rule
  * without HTTP; run() is the thin transport wrapper (wp_remote_get).
  */
@@ -24,6 +31,8 @@ class TradeGear_SEO_Check
     const FAIL = 'fail';
     const SKIP = 'skip';
     const ERROR = 'error';
+    /** Redirects followed per address, on the site only (WordPress's sitemap -> an SEO plugin's). */
+    const REDIRECTS = 3;
 
     /**
      * The URL plan for a verification run: name => URL. Names are the
@@ -76,7 +85,9 @@ class TradeGear_SEO_Check
             $r = $responses[$name] ?? null;
             if (!is_array($r) || empty($r['ok'])) {
                 $err = is_array($r) ? (string)($r['error'] ?? '') : 'not fetched';
-                $checks[] = self::check($name, self::ERROR, "fetch failed: $err");
+                $checks[] = self::check(self::title($name, $config), self::ERROR, "fetch failed: $err");
+            } elseif ((int)($r['status'] ?? 0) !== 200) {
+                $checks[] = self::unserved($name, $r, $responses, $config);
             }
         }
 
@@ -88,7 +99,7 @@ class TradeGear_SEO_Check
             }
             if (!empty($r['headers']['x-sd-translate'])) { $bad[] = 'carries the X-SD-Translate header'; }
             if (stripos($r['body'], 'user-agent:') === false) { $bad[] = 'no User-agent: directive left'; }
-            $checks[] = self::check('robots.txt passes through untouched',
+            $checks[] = self::check(self::title('robots', $config),
                 $bad === [] ? self::PASS : self::FAIL,
                 $bad === [] ? 'plain text, no injected markup' : implode('; ', $bad));
         }
@@ -98,7 +109,7 @@ class TradeGear_SEO_Check
             if (strpos(ltrim((string)$r['body']), '<?xml') !== 0) { $bad[] = 'does not start with the XML declaration'; }
             if (stripos($r['body'], 'sd-switch') !== false) { $bad[] = 'switcher injected'; }
             if (stripos($r['body'], 'hreflang') !== false) { $bad[] = 'hreflang cluster injected'; }
-            $checks[] = self::check('feed passes through untouched',
+            $checks[] = self::check(self::title('feed', $config),
                 $bad === [] ? self::PASS : self::FAIL,
                 $bad === [] ? 'XML declaration first, no injected markup' : implode('; ', $bad));
         }
@@ -113,9 +124,9 @@ class TradeGear_SEO_Check
                     if (strpos($loc, $home . '/' . $p . '/') === 0) { $bad[] = "loc unexpectedly prefixed: $loc"; break 2; }
                 }
             }
-            $checks[] = self::check('EN sitemap unprefixed and clean',
+            $checks[] = self::check(self::title('en_sitemap', $config),
                 $bad === [] ? self::PASS : self::FAIL,
-                $bad === [] ? 'declaration first, no language prefixes' : implode('; ', $bad));
+                ($bad === [] ? 'declaration first, no language prefixes' : implode('; ', $bad)) . self::served_at($r));
         }
 
         foreach (self::enabled_languages($config) as $lang) {
@@ -132,9 +143,29 @@ class TradeGear_SEO_Check
                 }
                 if ($unprefixed > 0) { $bad[] = "$unprefixed of " . count($locs) . " locs missing the /$prefix/ prefix"; }
                 if (count($locs) === 0) { $bad[] = 'no <loc> entries found'; }
-                $checks[] = self::check(strtoupper($lang) . " sitemap locs prefixed with /$prefix/",
+                // An index lists sitemaps, not pages: the first sitemap of pages is read too.
+                $detail = count($locs) . ' locs, all prefixed, declaration first';
+                $pages_name = 'sitemap_' . $lang . '_pages';
+                if (array_key_exists($pages_name, $responses)) {
+                    $pages = $responses[$pages_name];
+                    $where = self::path_of($pages);
+                    if (!is_array($pages) || empty($pages['ok'])) {
+                        $bad[] = "$where could not be read: " . (string)(is_array($pages) ? ($pages['error'] ?? '') : '');
+                    } elseif ((int)($pages['status'] ?? 0) !== 200) {
+                        $bad[] = "$where, the first sitemap it lists, answers HTTP " . (int)$pages['status'];
+                    } else {
+                        $page_locs = self::locs((string)$pages['body']);
+                        $stray = 0;
+                        foreach ($page_locs as $loc) {
+                            if (strpos($loc, $home . '/' . $prefix . '/') !== 0) { $stray++; }
+                        }
+                        if ($stray > 0) { $bad[] = "$stray of " . count($page_locs) . " pages in $where missing the /$prefix/ prefix"; }
+                        $detail .= '; ' . count($page_locs) . " pages in $where, all prefixed";
+                    }
+                }
+                $checks[] = self::check(self::title('sitemap_' . $lang, $config),
                     $bad === [] ? self::PASS : self::FAIL,
-                    $bad === [] ? count($locs) . ' locs, all prefixed, declaration first' : implode('; ', $bad));
+                    ($bad === [] ? $detail : implode('; ', $bad)) . self::served_at($r));
             }
         }
 
@@ -167,7 +198,7 @@ class TradeGear_SEO_Check
                 $bad[] = 'x-default does not point at the EN URL';
             }
             if (stripos($body, 'noindex') !== false) { $bad[] = 'EN page carries a noindex'; }
-            $checks[] = self::check('EN page: switcher + hreflang cluster correct',
+            $checks[] = self::check(self::title('en_page', $config),
                 $bad === [] ? self::PASS : self::FAIL,
                 $bad === [] ? 'cluster: en + x-default + ' . implode(',', $indexable) : implode('; ', $bad));
         }
@@ -196,7 +227,7 @@ class TradeGear_SEO_Check
             if (!$indexable_lang && !$noindex_meta && !$noindex_hdr) {
                 $bad[] = 'non-indexable language missing its noindex gate';
             }
-            $checks[] = self::check(strtoupper($lang) . ' page: lang tag, self-canonical, indexability gate',
+            $checks[] = self::check(self::title('page_' . $lang, $config),
                 $bad === [] ? self::PASS : self::FAIL,
                 $bad === [] ? ('cluster correct, ' . ($indexable_lang ? 'indexable' : 'noindex-gated')) : implode('; ', $bad));
         }
@@ -213,11 +244,45 @@ class TradeGear_SEO_Check
     public static function run(array $config, ?callable $fetch = null): array
     {
         $fetch = $fetch ?: [self::class, 'wp_fetch'];
+        $home = rtrim((string)($config['home'] ?? ''), '/');
         $responses = [];
         foreach (self::urls($config) as $name => $url) {
-            $responses[$name] = $fetch($url);
+            $responses[$name] = self::fetch_on_site($fetch, $url, $home);
+        }
+        // Each language's first sitemap of pages, when its sitemap is an index of sitemaps.
+        foreach (self::enabled_languages($config) as $lang) {
+            $index = self::res($responses, 'sitemap_' . $lang);
+            if (!$index || stripos((string)$index['body'], '<sitemapindex') === false) { continue; }
+            foreach (self::locs((string)$index['body']) as $loc) {
+                $loc = html_entity_decode($loc, ENT_QUOTES | ENT_XML1, 'UTF-8');
+                if (self::on_site($loc, $home)) {
+                    $responses['sitemap_' . $lang . '_pages'] = self::fetch_on_site($fetch, $loc, $home);
+                    break;
+                }
+            }
         }
         return self::analyze($responses, $config);
+    }
+
+    /**
+     * $url fetched, following up to REDIRECTS redirects that stay on this site. The answer
+     * carries the address it came from ('url') and the ones that redirected to it.
+     */
+    public static function fetch_on_site(callable $fetch, string $url, string $home): array
+    {
+        $hops = [];
+        for ($i = 0; ; $i++) {
+            $r = (array)$fetch($url);
+            $r['url'] = $url;
+            if ($hops) { $r['redirected_from'] = $hops; }
+            $status = (int)($r['status'] ?? 0);
+            $location = trim((string)($r['headers']['location'] ?? ''));
+            if (empty($r['ok']) || $status < 300 || $status > 399 || $location === '' || $i >= self::REDIRECTS) { return $r; }
+            $next = self::absolute($location, $url);
+            if (!self::on_site($next, $home)) { return $r; }
+            $hops[] = $url;
+            $url = $next;
+        }
     }
 
     /** Default transport: loopback HTTP via WordPress, normalised for analyze(). */
@@ -232,8 +297,12 @@ class TradeGear_SEO_Check
         }
         $headers = [];
         $raw = wp_remote_retrieve_headers($res);
-        if ($raw) {
-            foreach ((array)$raw as $k => $v) { $headers[strtolower((string)$k)] = is_array($v) ? implode(',', $v) : (string)$v; }
+        // WordPress hands the headers over as an object (Requests' case-insensitive
+        // dictionary): cast to an array it is the object's own fields, not the headers, and
+        // every header check (Location, X-Robots-Tag, X-SD-Translate) read nothing.
+        if (is_object($raw) && method_exists($raw, 'getAll')) { $raw = $raw->getAll(); }
+        if (is_array($raw)) {
+            foreach ($raw as $k => $v) { $headers[strtolower((string)$k)] = is_array($v) ? implode(',', $v) : (string)$v; }
         }
         return [
             'ok'      => true,
@@ -244,6 +313,93 @@ class TradeGear_SEO_Check
     }
 
     // --- helpers -------------------------------------------------------------
+
+    /** The report's name for a planned address (the same name its pass or fail line has). */
+    private static function title(string $name, array $config): string
+    {
+        if (preg_match('/^(sitemap|page)_(.+)$/', $name, $m)) {
+            $lang = $m[2];
+            $prefix = (string)($config['prefix_map'][$lang] ?? $lang);
+            return $m[1] === 'sitemap'
+                ? strtoupper($lang) . " sitemap locs prefixed with /$prefix/"
+                : strtoupper($lang) . ' page: lang tag, self-canonical, indexability gate';
+        }
+        $titles = [
+            'robots'     => 'robots.txt passes through untouched',
+            'feed'       => 'feed passes through untouched',
+            'en_sitemap' => 'EN sitemap unprefixed and clean',
+            'en_page'    => 'EN page: switcher + hreflang cluster correct',
+        ];
+        return $titles[$name] ?? $name;
+    }
+
+    /**
+     * The line for an address the site answered with something other than 200. A missing
+     * translated sitemap or page fails; what a site may rightly not serve (robots.txt, a
+     * feed, any sitemap at all) is noted and judged no further.
+     */
+    private static function unserved(string $name, array $r, array $responses, array $config): array
+    {
+        $status = (int)($r['status'] ?? 0);
+        $where = self::path_of($r) . self::served_at($r, 'asked for at ');
+        $answer = "$where answers HTTP $status";
+        if ($status >= 300 && $status < 400) {
+            $to = (string)($r['headers']['location'] ?? '');
+            $answer .= $to !== '' ? " (a redirect to $to, not followed: off the site, or one of too many)" : ' (a redirect with no address)';
+        }
+        switch ($name) {
+            case 'robots':
+                return self::check(self::title($name, $config), self::SKIP, "$answer: nothing to check, crawlers treat the site as open");
+            case 'feed':
+                return self::check(self::title($name, $config), self::SKIP, "$answer: the site serves no feed");
+            case 'en_sitemap':
+                return self::check(self::title($name, $config), self::SKIP, "$answer: the site serves no sitemap there");
+        }
+        if (strpos($name, 'sitemap_') === 0) {
+            if (!self::res($responses, 'en_sitemap')) {
+                return self::check(self::title($name, $config), self::SKIP, "$answer, and so does the site's own sitemap");
+            }
+            return self::check(self::title($name, $config), self::FAIL,
+                "$answer while the site's own sitemap is served: search engines find no sitemap of the translated pages");
+        }
+        return self::check(self::title($name, $config), self::FAIL, $answer);
+    }
+
+    /** The path of the address an answer came from. */
+    private static function path_of($r): string
+    {
+        $url = is_array($r) ? (string)($r['url'] ?? '') : '';
+        $path = (string)(wp_parse_url($url, PHP_URL_PATH) ?: '');
+        return $path !== '' ? $path : ($url !== '' ? $url : 'the address');
+    }
+
+    /** ' (served at /sitemap_index.xml, redirected from /wp-sitemap.xml)' when a redirect was followed. */
+    private static function served_at(array $r, string $lead = ''): string
+    {
+        $from = (array)($r['redirected_from'] ?? []);
+        if (!$from) { return ''; }
+        $first = (string)(wp_parse_url((string)$from[0], PHP_URL_PATH) ?: (string)$from[0]);
+        return $lead === '' ? ' (served at ' . self::path_of($r) . ", redirected from $first)" : " ($lead$first)";
+    }
+
+    /** $location made absolute against the address that answered with it. */
+    private static function absolute(string $location, string $base): string
+    {
+        if (preg_match('~^[a-z][a-z0-9+.-]*://~i', $location)) { return $location; }
+        $parts = wp_parse_url($base);
+        $origin = ($parts['scheme'] ?? 'https') . '://' . TradeGear_Rewriter::authority($parts);
+        if (strpos($location, '//') === 0) { return ($parts['scheme'] ?? 'https') . ':' . $location; }
+        if (strpos($location, '/') === 0) { return $origin . $location; }
+        $dir = preg_replace('~/[^/]*$~', '/', (string)($parts['path'] ?? '/'));
+        return $origin . $dir . $location;
+    }
+
+    /** Whether $url is on this site (same scheme-less authority as home). */
+    private static function on_site(string $url, string $home): bool
+    {
+        $authority = TradeGear_Rewriter::authority(wp_parse_url($url));
+        return $authority !== '' && $authority === TradeGear_Rewriter::authority(wp_parse_url($home));
+    }
 
     private static function res(array $responses, string $name): ?array
     {

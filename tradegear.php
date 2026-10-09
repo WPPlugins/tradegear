@@ -2,7 +2,7 @@
 /**
  * Plugin Name: TradeGear – AI Translation & Multilingual Customer Assistant
  * Description: AI translation for your WordPress or WooCommerce site, and an assistant that answers customers in their own language. Connect with a code from your TradeGear dashboard.
- * Version:     0.13.3
+ * Version:     0.13.4
  * Author:      TradeGear
  * Plugin URI:  https://app.tradegear.org/translations
  * Requires at least: 6.9
@@ -25,7 +25,7 @@ if (defined('TRADEGEAR_LOADED') || defined('SD_TRANSLATE_LOADED')) { return; }
 
 define('TRADEGEAR_LOADED', true);
 define('TRADEGEAR_FILE', __FILE__);
-define('TRADEGEAR_VERSION', '0.13.3');
+define('TRADEGEAR_VERSION', '0.13.4');
 
 require_once __DIR__ . '/includes/class-config.php';
 require_once __DIR__ . '/includes/class-testmode.php';
@@ -77,16 +77,8 @@ class TradeGear_Bootstrap
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only detects the request type; nothing is read from the value.
         self::$is_ajax = (defined('DOING_AJAX') && DOING_AJAX) || isset($_GET['wc-ajax']);
 
-        // Router: strip /{prefix}/ from REQUEST_URI before anything looks at it.
         $uri = esc_url_raw(wp_unslash($_SERVER['REQUEST_URI'] ?? '/'));
         $path = (string)(wp_parse_url($uri, PHP_URL_PATH) ?: '/');
-        self::$matched = TradeGear_Router::match($path, $config);
-        $lang = self::$matched['lang'] ?? '';
-        $unprefixed_path = self::$matched['path'] ?? $path;
-        if (self::$matched !== null) {
-            $q = (string)(wp_parse_url($uri, PHP_URL_QUERY) ?: '');
-            $_SERVER['REQUEST_URI'] = $unprefixed_path . ($q !== '' ? '?' . $q : '');
-        }
 
         // ?tradegear_test=<token> handshake: cookie + clean redirect (test mode only).
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Public test-link authentication uses its own secret token, validated with hash_equals before setting the cookie.
@@ -101,6 +93,22 @@ class TradeGear_Bootstrap
             }
         }
 
+        // Router: strip /{prefix}/ from REQUEST_URI before anything looks at it, for a
+        // visitor this plugin serves the language to. Anyone else's /es/… address reaches
+        // WordPress as it came (see TradeGear_Gate::routes).
+        $visitor_auth = TradeGear_Testmode::visitor_authorised($config);
+        self::$matched = TradeGear_Router::match($path, $config);
+        if (self::$matched !== null
+            && !TradeGear_Gate::routes((string)$config['mode'], (string)self::$matched['lang'], $visitor_auth, $config)) {
+            self::$matched = null;
+        }
+        $lang = self::$matched['lang'] ?? '';
+        $unprefixed_path = self::$matched['path'] ?? $path;
+        if (self::$matched !== null) {
+            $q = (string)(wp_parse_url($uri, PHP_URL_QUERY) ?: '');
+            $_SERVER['REQUEST_URI'] = $unprefixed_path . ($q !== '' ? '?' . $q : '');
+        }
+
         // A fragment request goes to the unprefixed endpoint whatever page fired it: the
         // page that fired it (its Referer) gives the language and the path the gate judges.
         $gate_path = $unprefixed_path;
@@ -112,7 +120,6 @@ class TradeGear_Bootstrap
         }
 
         // Gate: the single decision covering everything below.
-        $visitor_auth = TradeGear_Testmode::visitor_authorised($config);
         $gate = TradeGear_Gate::decide(
             (string)$config['mode'], $lang, $gate_path,
             $visitor_auth, self::$is_ajax, $config
@@ -158,6 +165,18 @@ class TradeGear_Bootstrap
             self::filter_template_output('finish_page');
             foreach (TradeGear_Sitemap::ENTRY_FILTERS as $hook) {
                 add_filter($hook, [self::class, 'prefix_sitemap_entry']);
+            }
+            // Yoast SEO's and Rank Math's own sitemaps (they switch WordPress's off).
+            add_filter(TradeGear_Sitemap::YOAST_INDEX_FILTER, [self::class, 'prefix_sitemap_entries']);
+            foreach (TradeGear_Sitemap::PLUGIN_URL_FILTERS as $hook) {
+                add_filter($hook, [self::class, 'prefix_sitemap_url_tag']);
+            }
+            foreach (TradeGear_Sitemap::PLUGIN_CACHE_FILTERS as $hook) {
+                add_filter($hook, '__return_false', PHP_INT_MAX);
+            }
+            // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only the names of the SEO plugins' sitemap query arguments are read, to recognise a sitemap request.
+            if (TradeGear_Sitemap::is_sitemap_request($unprefixed_path, array_keys($_GET))) {
+                add_filter(TradeGear_Sitemap::RANK_MATH_BASE_FILTER, [self::class, 'prefix_sitemap_base']);
             }
         }
 
@@ -333,6 +352,30 @@ class TradeGear_Bootstrap
         $prefix = (string)(self::$matched['prefix'] ?? '');
         if ($config === [] || $prefix === '') { return $entry; }
         return TradeGear_Sitemap::prefix_entry($entry, (string)$config['home'], $prefix);
+    }
+
+    /** Yoast SEO's sitemap index links, each loc under this language's prefix. */
+    public static function prefix_sitemap_entries($entries)
+    {
+        $config = (array)((self::$gate_ctx ?? [])['config'] ?? []);
+        $prefix = (string)(self::$matched['prefix'] ?? '');
+        if ($config === [] || $prefix === '') { return $entries; }
+        return TradeGear_Sitemap::prefix_entries($entries, (string)$config['home'], $prefix);
+    }
+
+    /** One rendered <url> of Yoast SEO's or Rank Math's sitemaps, its loc under this language's prefix. */
+    public static function prefix_sitemap_url_tag($xml)
+    {
+        $config = (array)((self::$gate_ctx ?? [])['config'] ?? []);
+        $prefix = (string)(self::$matched['prefix'] ?? '');
+        if ($config === [] || $prefix === '') { return $xml; }
+        return TradeGear_Sitemap::prefix_url_tag($xml, (string)$config['home'], $prefix);
+    }
+
+    /** Rank Math's sitemap base address, under this language's prefix. */
+    public static function prefix_sitemap_base($base)
+    {
+        return TradeGear_Sitemap::prefix_base($base, (string)(self::$matched['prefix'] ?? ''));
     }
 
     /** WooCommerce cart fragments (selector => HTML), translated. */
