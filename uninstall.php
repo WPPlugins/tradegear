@@ -7,8 +7,8 @@
  * sharpen the reason that gets recorded — and to say it once more if the earlier call
  * never got through, which costs one request and changes nothing when it did.
  *
- * No data is erased here, locally or remotely. Deleting the plugin has never removed a
- * shop's translations, and it still does not.
+ * Only local diagnostic events and their consent/delivery settings are removed.
+ * Deleting the plugin preserves the shop's translations and remote data.
  */
 
 if (!defined('WP_UNINSTALL_PLUGIN')) {
@@ -28,3 +28,7 @@ if (!class_exists('TradeGear_Lifecycle')) {
 }
 
 TradeGear_Lifecycle::uninstalled();
+TradeGear_Diagnostics::unschedule();
+TradeGear_Diagnostics::clear();
+delete_option(TradeGear_Diagnostics::CONSENT);
+delete_option(TradeGear_Diagnostics::LOCK);

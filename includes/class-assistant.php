@@ -197,8 +197,12 @@ class TradeGear_Assistant
             'headers'=>['Content-Type'=>'application/json', 'Authorization'=>'Bearer ' . $cfg['chat_key'], 'X-Site-Id'=>$cfg['site_id']],
             'body'=>wp_json_encode(['message'=>$message, 'sessionId'=>$visitor, 'requestId'=>$request_id, 'language'=>$language]),
         ]);
-        if (is_wp_error($upstream)) { return self::response(['error'=>__('Assistant temporarily unavailable.', 'tradegear')], 503); }
-        $status = wp_remote_retrieve_response_code($upstream);
+        if (is_wp_error($upstream)) {
+            TradeGear_Diagnostics::record('chat', 'unavailable');
+            return self::response(['error'=>__('Assistant temporarily unavailable.', 'tradegear')], 503);
+        }
+        $status = (int)wp_remote_retrieve_response_code($upstream);
+        if ($status !== 200) { TradeGear_Diagnostics::record('chat', TradeGear_Diagnostics::outcome($status), $status); }
         if ($status === 402) {
             // The subscription stopped covering this site (canceled, or its included replies
             // are used up). Visitors get a friendly door-closed message, never billing talk.
@@ -213,6 +217,7 @@ class TradeGear_Assistant
         }
         $data = json_decode(wp_remote_retrieve_body($upstream), true);
         if ($status !== 200 || !is_array($data) || !is_string($data['reply'] ?? null)) {
+            if ($status === 200) { TradeGear_Diagnostics::record('chat', 'invalid', 200); }
             return self::response(['error'=>__('Assistant temporarily unavailable.', 'tradegear')], in_array($status, [409,429], true) ? $status : 503);
         }
         $sources = [];
@@ -222,6 +227,7 @@ class TradeGear_Assistant
                 $sources[] = ['title'=>$source['title'], 'url'=>$source['url']];
             }
         }
+        TradeGear_Diagnostics::record('chat', 'ok', 200);
         return self::response(['reply'=>$data['reply'], 'sources'=>$sources]);
     }
 

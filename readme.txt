@@ -4,7 +4,7 @@ Tags: translation, multilingual, customer support, chatbot, woocommerce
 Requires at least: 6.9
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.13.4
+Stable tag: 0.13.5
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -56,6 +56,7 @@ The plugin communicates with these services as follows:
 * Translation: when translation is enabled, the plugin sends extracted page text, selected attributes/metadata, page URLs, source/target languages and the site identifier to the translation API. It polls for translated text and account language settings using the site's credential. Account-setting refreshes also communicate with that API once configured. Checkout and WordPress administration, login and REST API paths are excluded by default. Form labels, headings, button text and input placeholders are translated like any other page text; text typed into a field is not sent. Style, code, preformatted, textarea, noscript, SVG, iframe and template content is skipped, while string values inside page scripts can be collected. Account and order pages are not excluded automatically, so add a path exclusion for any page that shows a person their own information. When a language is added, cleared or restored, the plugin also asks for the text of the website's public pages in the background — the home page, pages, product and post categories, products, posts and other public content, up to 1,000 pages, fetched from the site itself — so they are translated before a visitor opens them. TradeGear can also ask the website to do this again for a language; the plugin then reports to the translation API how it went: the language, the number of pages and whether it finished. This counts toward the word allowance. The sd_translate_warm_limit filter changes the number of pages; returning 0 turns it off, and pages are then translated when first visited.
 * Knowledge synchronization: only after enabling it, the plugin periodically sends public pages and/or published, catalogue-visible products to the assistant service. This includes titles, descriptions, URLs, prices and stock status. It excludes drafts, private/password-protected content, hidden products, configured page exclusions and WooCommerce cart, checkout and account pages. Updates and removals are synchronized. The regular check is weekly, with changes queued for earlier synchronization through WordPress cron. Switching knowledge synchronization off asks the assistant service to forget everything this website sent it.
 * Chat: opening the launcher loads the hosted TradeGear chat page in an iframe. Sending a message forwards the message, requested language, random visitor/session identifier and request identifier through WordPress to the assistant service. The iframe receives normal browser network information, including the visitor's IP address. The plugin does not send the WordPress administrator key, orders or customer records to the chat page.
+* Optional diagnostics: the plugin keeps up to 50 technical events locally for seven days. Sharing is off by default and requires a site administrator to opt in under Settings > TradeGear > Troubleshooting and diagnostics. After connection, recent and future events are uploaded in background batches to the assistant service and associated with the registered website in Google Cloud Logging. Only fixed event categories, outcomes, HTTP status codes, plugin version and timestamps are sent — no page text, chat messages, email addresses, visitor identifiers, arbitrary error messages or credentials. The existing site synchronization key authenticates uploads; no Google credentials are installed on WordPress. Uploads use no translation words or assistant replies. Switching sharing off stops future uploads; already delivered events follow the service's cloud log retention policy. Local events can be cleared from the same panel and are removed when the plugin is deleted.
 * SEO verification: only when requested by an administrator, the plugin fetches the site's own pages, robots.txt, feed and sitemaps to report translation/SEO problems. It follows redirects only when they stay on the site.
 * Deactivation: switching the plugin off sends the site identifier and a short reason (deactivated or uninstalled) to the translation API, and switching it back on sends the same two fields with reason activated. Nothing else is included — no page text, no visitor data and no credentials beyond the site's own. The service uses it to pause or resume this website, including its billing.
 
@@ -128,6 +129,10 @@ No. The distribution includes the PHP source, readable JavaScript/CSS, this read
 
 == Changelog ==
 
+= 0.13.5 =
+* Add a bounded local technical log for connection, settings, translation, chat and knowledge synchronization problems, available in a collapsed Troubleshooting and diagnostics panel.
+* Add optional background sharing to TradeGear's Google Cloud Logging collector, off by default, using the site's existing connection. Customer content and keys are never included; upload failures do not interrupt translation or chat.
+
 = 0.13.4 =
 * Installing or activating the plugin no longer changes any address on your site. Language addresses such as /es/ are handled only while translation is live, or in test mode for you and test-link visitors. Before, a fresh install answered every /es/ address with the untranslated page, which could take those addresses over from another translation plugin.
 * Yoast SEO and Rank Math sitemaps list translated pages under their language again; 0.13.3 served them unchanged.
@@ -195,6 +200,9 @@ No. The distribution includes the PHP source, readable JavaScript/CSS, this read
 * Link the account page, privacy policy and service terms from the settings page, and correct the translation disclosure in this readme.
 
 == Upgrade Notice ==
+
+= 0.13.5 =
+Adds local diagnostics and optional background sharing for troubleshooting. Sharing stays off until a site administrator enables it; the service collector must also be updated.
 
 = 0.13.4 =
 Translated sitemaps with Yoast SEO and Rank Math, an SEO verification that reports every address, and no /es/ addresses taken over before translation is switched on. Recommended for every site.

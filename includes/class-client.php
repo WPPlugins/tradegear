@@ -35,7 +35,7 @@ class TradeGear_Client
         return $saved;
     }
 
-    private static function configuration_result(array $config, string $state): bool
+    private static function configuration_result(array $config, string $state, int $code = 0): bool
     {
         $status = self::configuration_status($config);
         $status['connection'] = self::connection_fingerprint($config);
@@ -43,6 +43,7 @@ class TradeGear_Client
         $status['state'] = $state;
         if ($state === 'ok') { $status['success'] = $status['checked']; }
         update_option(self::CONFIG_STATUS, $status, false);
+        TradeGear_Diagnostics::record('configuration', $state, $code);
         return $state === 'ok';
     }
 
@@ -54,10 +55,12 @@ class TradeGear_Client
     {
         $n = 0;
         foreach (self::lookup_requests($lang, $url, $misses, $config) as [$endpoint, $args]) {
-            wp_remote_post($endpoint, array_merge($args, [
+            $response = wp_remote_post($endpoint, array_merge($args, [
                 'timeout'  => 0.05,          // never block the page
                 'blocking' => false,
             ]));
+            // A non-blocking dispatch has no HTTP verdict; only immediate transport errors are known.
+            if (is_wp_error($response)) { TradeGear_Diagnostics::record('translation_lookup', 'unavailable'); }
             $n++;
         }
         return $n;
@@ -75,6 +78,7 @@ class TradeGear_Client
         foreach (self::lookup_requests($lang, $url, $misses, $config) as [$endpoint, $args]) {
             $res = wp_remote_post($endpoint, array_merge($args, ['timeout' => 15]));
             $code = is_wp_error($res) ? 0 : (int)wp_remote_retrieve_response_code($res);
+            TradeGear_Diagnostics::record('translation_lookup', TradeGear_Diagnostics::outcome($code), $code);
             if ($code !== 200) { return $code; }
         }
         return $status;
@@ -175,12 +179,14 @@ class TradeGear_Client
                     'timeout'  => 10,
                     'sslverify' => true,
                 ]);
-                if (is_wp_error($res) || wp_remote_retrieve_response_code($res) !== 200) { break; }
+                $code = is_wp_error($res) ? 0 : (int)wp_remote_retrieve_response_code($res);
+                if ($code !== 200) { TradeGear_Diagnostics::record('translation_poll', TradeGear_Diagnostics::outcome($code), $code); break; }
                 $data = json_decode(wp_remote_retrieve_body($res), true);
-                if (!is_array($data) || !isset($data['items']) || !is_array($data['items'])) { break; }
+                if (!is_array($data) || !isset($data['items']) || !is_array($data['items'])) { TradeGear_Diagnostics::record('translation_poll', 'invalid', 200); break; }
                 $result = TradeGear_Store::apply_page($lang, $data);
                 $applied += $result['written'];
-                if (!$result['ok']) { break; }
+                if (!$result['ok']) { TradeGear_Diagnostics::record('translation_poll', 'storage', 200); break; }
+                TradeGear_Diagnostics::record('translation_poll', 'ok', 200);
                 $next = $result['since'];
                 if ($data['items'] && $next <= $since && empty($data['generation'])) { break; }
                 $since = $next;
@@ -206,31 +212,31 @@ class TradeGear_Client
         }
         $code = (int)wp_remote_retrieve_response_code($res);
         if ($code !== 200) {
-            return self::configuration_result($config, self::refusal($config, $code, wp_remote_retrieve_body($res)));
+            return self::configuration_result($config, self::refusal($config, $code, wp_remote_retrieve_body($res)), $code);
         }
         $data = json_decode(wp_remote_retrieve_body($res), true);
         if (!is_array($data) || ($data['site'] ?? '') !== $config['site']
             || !is_array($data['languages'] ?? null) || !is_array($data['targets'] ?? null)) {
-            return self::configuration_result($config, 'invalid');
+            return self::configuration_result($config, 'invalid', $code);
         }
         // Validate the whole response before allowing any local cache resets.
         foreach ($data['targets'] as $lang) {
-            if (!is_string($lang) || !TradeGear_Config::valid_language($lang)) { return self::configuration_result($config, 'invalid'); }
+            if (!is_string($lang) || !TradeGear_Config::valid_language($lang)) { return self::configuration_result($config, 'invalid', $code); }
         }
         foreach ($data['languages'] as $lang => $state) {
-            if (!TradeGear_Config::valid_language((string)$lang) || !is_array($state)) { return self::configuration_result($config, 'invalid'); }
+            if (!TradeGear_Config::valid_language((string)$lang) || !is_array($state)) { return self::configuration_result($config, 'invalid', $code); }
         }
         foreach ($data['languages'] as $lang => $state) {
             // Disable serving below, but retain local translations during the
             // engine's undo window (including an unconfirmed account change).
             if (!empty($state['removed']) && array_key_exists('purge_after', $state) && $state['purge_after'] !== null) { continue; }
-            if (!TradeGear_Store::reset_language($lang, (int)($state['generation'] ?? 0))) { return self::configuration_result($config, 'storage'); }
+            if (!TradeGear_Store::reset_language($lang, (int)($state['generation'] ?? 0))) { return self::configuration_result($config, 'storage', $code); }
         }
         $option = get_option('sd_translate', []);
         if (!is_array($option)) { $option = []; }
         $catalog = [];
-        foreach ((array)($data['availableLanguages'] ?? []) as $code => $name) {
-            if (TradeGear_Config::valid_language((string)$code) && is_string($name)) { $catalog[$code] = $name; }
+        foreach ((array)($data['availableLanguages'] ?? []) as $language_code => $name) {
+            if (TradeGear_Config::valid_language((string)$language_code) && is_string($name)) { $catalog[$language_code] = $name; }
         }
         $option['languages'] = $config['languages'];
         $option['available_languages'] = $catalog;
@@ -248,7 +254,7 @@ class TradeGear_Client
         }
         // Warm-ups TradeGear asked this website for: warmed again, and answered (TradeGear_Warm).
         if (is_array($data['warm'] ?? null)) { TradeGear_Warm::asked($data['warm']); }
-        return self::configuration_result($config, 'ok');
+        return self::configuration_result($config, 'ok', $code);
     }
 
     /**

@@ -464,20 +464,22 @@ class TradeGear_Assistant_Sync
             'headers' => ['Content-Type' => 'application/json', 'Authorization' => 'Bearer ' . $cfg['sync_key'], 'X-Site-Id' => $assistant['site_id']],
             'body' => $body,
         ]);
-        if (is_wp_error($response)) { return self::fail($status, 'The assistant could not be reached to clear its knowledge. It will be retried.', []); }
+        if (is_wp_error($response)) { return self::fail($status, 'The assistant could not be reached to clear its knowledge. It will be retried.', [], 'unavailable'); }
         $code = (int)wp_remote_retrieve_response_code($response);
         $data = json_decode((string)wp_remote_retrieve_body($response), true);
         if ($code !== 200 || !is_array($data) || (int)($data['documents'] ?? -1) !== 0) {
-            return self::fail($status, 'The assistant did not accept clearing its knowledge. (HTTP ' . $code . ')', []);
+            return self::fail($status, 'The assistant did not accept clearing its knowledge. (HTTP ' . $code . ')', [], $code === 200 ? 'invalid' : TradeGear_Diagnostics::outcome($code), $code);
         }
         $status = array_merge($status, ['last_success' => time(), 'documents' => 0, 'products' => 0, 'pages' => 0,
             'hash' => $hash, 'error' => '', 'skipped' => [], 'unchanged_since' => 0]);
         update_option(self::STATUS, $status, false);
+        TradeGear_Diagnostics::record('knowledge_sync', 'ok', $code);
         return $status;
     }
 
-    private static function fail(array $status, string $error, array $skipped): array
+    private static function fail(array $status, string $error, array $skipped, string $outcome = 'refused', int $code = 0): array
     {
+        TradeGear_Diagnostics::record('knowledge_sync', $outcome, $code);
         $status['error'] = $error; $status['skipped'] = $skipped;
         update_option(self::STATUS, $status, false);
         if (!wp_next_scheduled(self::HOOK)) { wp_schedule_single_event(time() + self::RETRY, self::HOOK); }
@@ -547,7 +549,7 @@ class TradeGear_Assistant_Sync
                 'headers' => ['Content-Type' => 'application/json', 'Authorization' => 'Bearer ' . $cfg['sync_key'], 'X-Site-Id' => $assistant['site_id']],
                 'body' => $body,
             ]);
-            if (is_wp_error($response)) { return self::fail($status, 'The assistant could not be reached. It will be retried.', $skipped); }
+            if (is_wp_error($response)) { return self::fail($status, 'The assistant could not be reached. It will be retried.', $skipped, 'unavailable'); }
             $code = (int)wp_remote_retrieve_response_code($response);
             $data = json_decode((string)wp_remote_retrieve_body($response), true);
             if ($code !== 200 || !is_array($data) || (int)($data['documents'] ?? -1) !== $count) {
@@ -555,13 +557,14 @@ class TradeGear_Assistant_Sync
                 // Anything else, and every 5xx, stays generic: an upstream error page is not for display.
                 $reason = ($code >= 400 && $code < 500 && is_array($data) && is_string($data['error'] ?? null))
                     ? mb_substr(wp_strip_all_tags($data['error']), 0, 200) : 'The assistant did not accept the synchronization.';
-                return self::fail($status, $reason . ' (HTTP ' . $code . ')', $skipped);
+                return self::fail($status, $reason . ' (HTTP ' . $code . ')', $skipped, $code === 200 ? 'invalid' : TradeGear_Diagnostics::outcome($code), $code);
             }
             $products = 0;
             foreach ($documents as $doc) { $products += strpos($doc['id'], 'product-') === 0 ? 1 : 0; }
             $status = array_merge($status, ['last_success' => time(), 'documents' => $count, 'products' => $products,
                 'pages' => $count - $products, 'hash' => $hash, 'error' => '', 'skipped' => $skipped, 'unchanged_since' => 0]);
             update_option(self::STATUS, $status, false);
+            TradeGear_Diagnostics::record('knowledge_sync', 'ok', 200);
             return $status;
         } finally {
             delete_option(self::LOCK);

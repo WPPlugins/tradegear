@@ -73,7 +73,7 @@ class TradeGear_Admin
             esc_url($privacy), esc_url($terms)
         ) . '</p>';
         wp_add_privacy_policy_content('TradeGear', wp_kses_post(
-            __('<p>When enabled, TradeGear sends page text and URLs to its translation service. Its optional assistant sends chat messages, language and a random session identifier to its assistant service, and loads a hosted chat page when opened. If knowledge synchronization is enabled, public pages and visible products (including descriptions, prices and availability) are synchronized. Review and describe the services you actually enable.</p><p>The tradegear_lang cookie remembers a language for 30 days. A test link can set an tradegear_test authorization cookie. Opening chat can set an tradegear_assistant_visitor session cookie for up to seven days. Chat uses local hashed rate-limit counters. Deactivating the plugin sends the site identifier and a short reason to the translation service, which pauses this website there, and it pauses subscription billing so a paused period is not charged; activating it again reports the website as back on the same credentials. Deactivation preserves settings and translations and erases no remote data.</p>', 'tradegear') . $links
+            __('<p>When enabled, TradeGear sends page text and URLs to its translation service. Its optional assistant sends chat messages, language and a random session identifier to its assistant service, and loads a hosted chat page when opened. If knowledge synchronization is enabled, public pages and visible products (including descriptions, prices and availability) are synchronized. Review and describe the services you actually enable.</p><p>The tradegear_lang cookie remembers a language for 30 days. A test link can set an tradegear_test authorization cookie. Opening chat can set an tradegear_assistant_visitor session cookie for up to seven days. Chat uses local hashed rate-limit counters. Deactivating the plugin sends the site identifier and a short reason to the translation service, which pauses this website there, and it pauses subscription billing so a paused period is not charged; activating it again reports the website as back on the same credentials. Deactivation preserves settings and translations and erases no remote data.</p>', 'tradegear') . '<p>' . __('TradeGear keeps a bounded technical log locally for seven days, without customer content or visitor identifiers. If the site administrator opts in to diagnostic sharing, technical event categories, HTTP statuses, plugin version and timestamps are sent to TradeGear and associated with this registered website in Google Cloud Logging. Diagnostic sharing is optional and can be turned off in Settings → TradeGear.', 'tradegear') . '</p>' . $links
         ));
     }
 
@@ -204,6 +204,7 @@ class TradeGear_Admin
         <div class="notice notice-info"><p><?php echo esc_html($notice); ?></p></div>
         <?php endif; ?>
         <?php TradeGear_Connect::render_settings(); ?>
+        <?php TradeGear_Diagnostics::render(); ?>
         <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
             <input type="hidden" name="action" value="sd_translate_refresh">
             <?php wp_nonce_field('sd_translate_refresh'); submit_button(__('Refresh account settings', 'tradegear'), 'secondary', 'submit', false); ?>
@@ -427,6 +428,7 @@ class TradeGear_Admin
         <div class="notice notice-info"><p><?php echo esc_html($notice); ?></p></div>
         <?php endif; ?>
         <?php TradeGear_Connect::render_settings(true); ?>
+        <?php TradeGear_Diagnostics::render(); ?>
         <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
             <input type="hidden" name="action" value="tradegear_features">
             <?php wp_nonce_field('tradegear_features'); ?>

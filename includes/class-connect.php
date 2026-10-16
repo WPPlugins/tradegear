@@ -199,9 +199,11 @@ class TradeGear_Connect
         if ($result['status'] === 200 && is_array($result['body']) && self::apply($result['body'])) {
             // Credentials changed: push the catalogue so the assistant is not answering from yesterday's shop.
             TradeGear_Assistant_Sync::mark_dirty();
+            TradeGear_Diagnostics::record('connection', 'ok', 200);
             return 'ok';
         }
         $meaning = [404 => 'bad_code', 403 => 'wrong_site', 428 => 'challenge_pending', 409 => 'taken', 0 => 'unreachable'];
+        TradeGear_Diagnostics::record('connection', $result['status'] === 200 ? 'invalid' : TradeGear_Diagnostics::outcome((int)$result['status']), (int)$result['status']);
         return $meaning[$result['status']] ?? 'failed';
     }
 
@@ -215,6 +217,7 @@ class TradeGear_Connect
         $endpoint = TradeGear_Assistant::origin($pairing !== '' ? $pairing : self::pairing_url());
         if ($origin === '' || $endpoint === '' || strpos($origin, 'https://') !== 0
             || !preg_match('/^[A-Za-z0-9_-]{16,128}$/D', $code)) {
+            TradeGear_Diagnostics::record('connection', 'invalid');
             wp_safe_redirect(admin_url('options-general.php?page=sd-translate&connect=bad_input'));
             exit;
         }

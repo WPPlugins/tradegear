@@ -2,7 +2,7 @@
 /**
  * Plugin Name: TradeGear – AI Translation & Multilingual Customer Assistant
  * Description: AI translation for your WordPress or WooCommerce site, and an assistant that answers customers in their own language. Connect with a code from your TradeGear dashboard.
- * Version:     0.13.4
+ * Version:     0.13.5
  * Author:      TradeGear
  * Plugin URI:  https://app.tradegear.org/translations
  * Requires at least: 6.9
@@ -25,9 +25,10 @@ if (defined('TRADEGEAR_LOADED') || defined('SD_TRANSLATE_LOADED')) { return; }
 
 define('TRADEGEAR_LOADED', true);
 define('TRADEGEAR_FILE', __FILE__);
-define('TRADEGEAR_VERSION', '0.13.4');
+define('TRADEGEAR_VERSION', '0.13.5');
 
 require_once __DIR__ . '/includes/class-config.php';
+require_once __DIR__ . '/includes/class-diagnostics.php';
 require_once __DIR__ . '/includes/class-testmode.php';
 require_once __DIR__ . '/includes/class-extractor.php';
 require_once __DIR__ . '/includes/class-buffer.php';
@@ -520,6 +521,7 @@ if (!defined('TRADEGEAR_TEST')) {
     TradeGear_Assistant::register();
     TradeGear_Assistant_Sync::register();
     TradeGear_Connect::register();
+    TradeGear_Diagnostics::register();
     TradeGear_Warm::register();
     // 'tradegear_five_minutes' is not a stock WP interval — without this filter
     // wp_schedule_event() silently refuses to schedule the poll.
@@ -551,6 +553,7 @@ if (!defined('TRADEGEAR_TEST')) {
         if (function_exists('wp_clear_scheduled_hook')) {
             wp_clear_scheduled_hook(TradeGear_Client::CRON_HOOK);
             TradeGear_Assistant_Sync::unschedule();
+            TradeGear_Diagnostics::unschedule();
         }
         TradeGear_Lifecycle::deactivated();
     });
