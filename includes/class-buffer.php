@@ -63,7 +63,10 @@ class TradeGear_Buffer
         }
 
         $debug = !empty($ctx['debug']);
-        $out = self::apply($html, $swappable, $debug);
+        // Measure actual translation edits before SEO, the switcher or debug wrappers.
+        $plain = self::apply($html, $swappable, false);
+        $stats['translated'] = $plain !== $html;
+        $out = $debug ? self::apply($html, $swappable, true) : $plain;
 
         $out = TradeGear_Rewriter::rewrite_html_tag($out, (string)$ctx['lang']);
         // Insert (not just rewrite) the canonical in live mode: without an

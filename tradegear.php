@@ -2,7 +2,7 @@
 /**
  * Plugin Name: TradeGear – AI Translation & Multilingual Customer Assistant
  * Description: AI translation for your WordPress or WooCommerce site, and an assistant that answers customers in their own language. Connect with a code from your TradeGear dashboard.
- * Version:     0.13.5
+ * Version:     0.13.6
  * Author:      TradeGear
  * Plugin URI:  https://app.tradegear.org/translations
  * Requires at least: 6.9
@@ -25,7 +25,7 @@ if (defined('TRADEGEAR_LOADED') || defined('SD_TRANSLATE_LOADED')) { return; }
 
 define('TRADEGEAR_LOADED', true);
 define('TRADEGEAR_FILE', __FILE__);
-define('TRADEGEAR_VERSION', '0.13.5');
+define('TRADEGEAR_VERSION', '0.13.6');
 
 require_once __DIR__ . '/includes/class-config.php';
 require_once __DIR__ . '/includes/class-diagnostics.php';
@@ -341,6 +341,10 @@ class TradeGear_Bootstrap
             if (!empty($config['engine_url']) && !empty($config['token'])) {
                 TradeGear_Client::fire_lookup($lang, $url, $out['misses'], $config);
             }
+        }
+        if (($config['mode'] ?? '') === 'live' && !empty($out['stats']['translated'])
+            && (!http_response_code() || http_response_code() === 200)) {
+            TradeGear_Diagnostics::record('translation_rendered', 'ok', 200);
         }
         self::send_headers($out['headers']);
         return $out['html'];
