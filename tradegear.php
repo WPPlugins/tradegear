@@ -2,7 +2,7 @@
 /**
  * Plugin Name: TradeGear – AI Translation & Multilingual Customer Assistant
  * Description: AI translation for your WordPress or WooCommerce site, and an assistant that answers customers in their own language. Connect with a code from your TradeGear dashboard.
- * Version:     0.13.6
+ * Version:     1.0.0
  * Author:      TradeGear
  * Plugin URI:  https://app.tradegear.org/translations
  * Requires at least: 6.9
@@ -25,7 +25,7 @@ if (defined('TRADEGEAR_LOADED') || defined('SD_TRANSLATE_LOADED')) { return; }
 
 define('TRADEGEAR_LOADED', true);
 define('TRADEGEAR_FILE', __FILE__);
-define('TRADEGEAR_VERSION', '0.13.6');
+define('TRADEGEAR_VERSION', '1.0.0');
 
 require_once __DIR__ . '/includes/class-config.php';
 require_once __DIR__ . '/includes/class-diagnostics.php';
@@ -217,7 +217,19 @@ class TradeGear_Bootstrap
     {
         if (function_exists('wp_start_template_enhancement_output_buffer')
             && remove_action('wp_before_include_template', 'wp_start_template_enhancement_output_buffer', 1000)) {
-            wp_start_template_enhancement_output_buffer();
+            // Elementor disables native enhancements on every frontend page. TradeGear
+            // needs that native buffer on its eligible pages, even when Elementor is
+            // building the template. Suspend only Elementor's known blanket opt-out
+            // during startup; other site/plugin opt-outs still decide normally.
+            $elementor_opt_out = defined('ELEMENTOR_VERSION')
+                && remove_filter('wp_should_output_buffer_template_for_enhancement', '__return_false', 1);
+            try {
+                wp_start_template_enhancement_output_buffer();
+            } finally {
+                if ($elementor_opt_out) {
+                    add_filter('wp_should_output_buffer_template_for_enhancement', '__return_false', 1);
+                }
+            }
         }
         return $template;
     }

@@ -4,7 +4,7 @@ Tags: translation, multilingual, customer support, chatbot, woocommerce
 Requires at least: 6.9
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.13.6
+Stable tag: 1.0.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -136,6 +136,10 @@ No. The distribution includes the PHP source, readable JavaScript/CSS, this read
 
 == Changelog ==
 
+= 1.0.0 =
+* First stable major release. Existing settings, connections, translations and local tables are preserved; no re-pairing or data migration is required.
+* Restore the language selector and translated page rendering on Elementor websites, using WordPress's native template output buffer. Other explicit site and plugin buffering opt-outs remain respected.
+
 = 0.13.6 =
 * Add Copy setup report to the troubleshooting panel, including before a website is connected. The report contains only technical status and bounded diagnostic categories; it leaves out addresses, keys and customer content, and copying it sends nothing to TradeGear.
 * Record when a translated page actually contains translated text, so administrators who enable diagnostic sharing can help confirm that translation is working. Sharing remains off by default.
@@ -211,6 +215,9 @@ No. The distribution includes the PHP source, readable JavaScript/CSS, this read
 * Link the account page, privacy policy and service terms from the settings page, and correct the translation disclosure in this readme.
 
 == Upgrade Notice ==
+
+= 1.0.0 =
+First stable major release. Fixes a missing language selector and untranslated pages on Elementor websites. Existing settings, connections and translations are preserved.
 
 = 0.13.6 =
 Adds a safe, local setup report for troubleshooting and an opt-in signal confirming that a translated page was served. Existing settings and sharing preferences are preserved.
