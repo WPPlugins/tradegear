@@ -14,6 +14,8 @@ class TradeGear_Assistant
         $saved = get_option(self::OPTION, []);
         $cfg = array_merge([
             'enabled' => false, 'page_url' => '', 'site_id' => '', 'chat_key' => '',
+            'commerce_key' => '', 'orders_enabled' => false, 'amendments_enabled' => false,
+            'order_cutoff' => 'before_dispatch',
             'api_url' => 'https://assistant.tradegear.org',
         ], is_array($saved) ? $saved : []);
         foreach (['ASSISTANT_PAGE_URL'=>'page_url', 'ASSISTANT_API_URL'=>'api_url', 'ASSISTANT_SITE_ID'=>'site_id', 'ASSISTANT_CHAT_KEY'=>'chat_key'] as $suffix => $key) {
@@ -59,6 +61,11 @@ class TradeGear_Assistant
         $base = plugins_url('assets/', TRADEGEAR_FILE);
         wp_enqueue_style('sd-assistant', $base . 'assistant.css', [], self::VERSION);
         wp_enqueue_script('sd-assistant', $base . 'assistant.js', [], self::VERSION, true);
+        if (TradeGear_Orders::configured(self::config())) {
+            wp_enqueue_style('sd-orders', $base . 'orders.css', ['sd-assistant'], self::VERSION);
+            wp_enqueue_script('sd-orders-address', $base . 'orders-address.js', [], self::VERSION, true);
+            wp_enqueue_script('sd-orders', $base . 'orders.js', ['sd-assistant', 'sd-orders-address'], self::VERSION, true);
+        }
     }
 
     public static function render_widget(): void
@@ -70,6 +77,7 @@ class TradeGear_Assistant
             'pageUrl' => $cfg['page_url'], 'origin' => self::origin(home_url('/')),
             'sessionUrl' => rest_url('sd-translate/v1/assistant/session'),
             'chatUrl' => rest_url('sd-translate/v1/assistant/chat'),
+            'orders' => TradeGear_Orders::configured($cfg) ? TradeGear_Orders::public_config($cfg) : null,
             'language' => self::language(), 'prefixMap' => $translation['prefix_map'],
             'prefix' => TradeGear_Bootstrap::current_prefix(),
             'fallbackLabels' => [__('Connecting to the shop…', 'tradegear'), __('The chat could not connect. Please try again.', 'tradegear'), __('Try again', 'tradegear')],
@@ -81,6 +89,7 @@ class TradeGear_Assistant
             <div id="sd-assistant-panel" role="dialog" aria-label="<?php echo esc_attr(($labels[self::language()] ?? $labels['en'])); ?>" hidden>
                 <iframe id="sd-assistant-frame" title="<?php echo esc_attr(($labels[self::language()] ?? $labels['en'])); ?>"
                     referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin"></iframe>
+                <?php if (TradeGear_Orders::configured($cfg)) { TradeGear_Orders::render_panel(self::language()); } ?>
             </div>
             <button id="sd-assistant-launcher" type="button" aria-expanded="false" aria-controls="sd-assistant-panel">
                 <svg viewBox="0 0 24 24" width="21" height="21" fill="none" aria-hidden="true"><path d="M4 4h16v12h-8l-6 4v-4H4V4Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 8h8M8 12h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
@@ -128,12 +137,12 @@ class TradeGear_Assistant
         return hash_equals(self::cookie_value($m[1], (int)$m[2], $secret), $cookie) ? $m[1] : '';
     }
 
-    private static function visitor(): string
+    public static function visitor(): string
     {
         return self::visitor_from_cookie(sanitize_text_field(wp_unslash($_COOKIE[self::COOKIE] ?? '')), wp_salt('auth'), time());
     }
 
-    private static function csrf(string $visitor): string
+    public static function csrf(string $visitor): string
     {
         return hash_hmac('sha256', 'assistant-csrf:' . $visitor, wp_salt('nonce'));
     }
@@ -157,7 +166,7 @@ class TradeGear_Assistant
     }
 
     /** Atomic fixed-window counter, using WP's expiring transient option rows. */
-    private static function rate_limit(string $identity, int $limit): bool
+    public static function rate_limit(string $identity, int $limit): bool
     {
         global $wpdb;
         $key = 'tradegear_rate_' . hash_hmac('sha256', $identity . ':' . (string)floor(time()/60), wp_salt('auth'));
@@ -237,6 +246,10 @@ class TradeGear_Assistant
         check_admin_referer('tradegear_assistant_save');
         $cfg = self::config();
         $cfg['enabled'] = !empty($_POST['assistant_enabled']);
+        $cfg['orders_enabled'] = !empty($_POST['assistant_orders_enabled']);
+        // An amendment is a write; it cannot be enabled while lookup is off.
+        $cfg['amendments_enabled'] = $cfg['orders_enabled'] && !empty($_POST['assistant_amendments_enabled']);
+        $cfg['order_cutoff'] = 'before_dispatch';
         if (TradeGear_Config::manual_connection()) {
             foreach (['page_url','api_url','site_id'] as $field) {
                 if (isset($_POST['assistant_' . $field])) { $cfg[$field] = trim(sanitize_text_field(wp_unslash($_POST['assistant_' . $field]))); }
@@ -261,6 +274,13 @@ class TradeGear_Assistant
             <?php wp_nonce_field('tradegear_assistant_save'); ?>
             <table class="form-table">
                 <tr><th><?php esc_html_e('Chat launcher', 'tradegear'); ?></th><td><label><input type="checkbox" name="assistant_enabled" value="1" <?php checked(!empty($cfg['enabled'])); ?>> <?php esc_html_e('Enable the shop assistant', 'tradegear'); ?></label></td></tr>
+                <tr><th><?php esc_html_e('Order help', 'tradegear'); ?></th><td>
+                    <label><input type="checkbox" name="assistant_orders_enabled" value="1" <?php checked(!empty($cfg['orders_enabled'])); ?>> <?php esc_html_e('Let customers verify an order and see its delivery status', 'tradegear'); ?></label>
+                    <p class="description"><?php esc_html_e('Order help needs an updated connection from your TradeGear dashboard. It is shown only to the visitor after a code sent to the email on the order is confirmed.', 'tradegear'); ?></p>
+                    <label><input type="checkbox" name="assistant_amendments_enabled" value="1" <?php checked(!empty($cfg['amendments_enabled'])); ?>> <?php esc_html_e('Allow shipping-address corrections before dispatch', 'tradegear'); ?></label>
+                    <p class="description"><?php esc_html_e('Only addresses can be amended, only before the order is handed to fulfilment, and only after the customer confirms the exact before/after change. Cancellations, refunds and payment changes are never available here.', 'tradegear'); ?></p>
+                    <?php if (empty($cfg['commerce_key'])): ?><p class="description"><strong><?php esc_html_e('Reconnect this website from your TradeGear dashboard to create the order credential.', 'tradegear'); ?></strong></p><?php endif; ?>
+                </td></tr>
             </table>
             <?php if (TradeGear_Config::manual_connection()): ?>
             <details><summary><?php esc_html_e('Advanced connection settings (filled by your connection code)', 'tradegear'); ?></summary><table class="form-table">

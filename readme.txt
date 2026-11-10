@@ -4,19 +4,19 @@ Tags: translation, multilingual, customer support, chatbot, woocommerce
 Requires at least: 6.9
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.0.1
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Translate WordPress and WooCommerce with AI. Start free; add a multilingual assistant that answers from your products and pages.
+Translate WordPress and WooCommerce with AI. Start free with 3,000 translated words and 20 assistant replies a month.
 
 == Description ==
 
 Help customers browse in their language — and ask questions about your business.
 
-Start with 3,000 translated words a month in one language on Free. No card needed. Translate WordPress pages and WooCommerce products, protect your brand names, and check a real page before going live.
+Start with 3,000 translated words a month in one language and 20 completed assistant replies on Free. No card needed. Translate WordPress pages and WooCommerce products, protect your brand names, and check a real page before going live.
 
-When you need customer support too, add a multilingual AI assistant that answers from your published products, pages and policies. Translation and AI support together start at US$19/month per website; the assistant is not included on Free.
+The same Free allowance includes a multilingual AI assistant that answers from your published products, pages and policies, with a link back to the page it used. Paid plans add more languages and allowance; translation and AI support together start at US$19/month per website.
 
 See TradeGear on a real WordPress shop:
 
@@ -41,7 +41,7 @@ https://www.youtube.com/watch?v=WES4mDKk-UU
 
 1. Create a TradeGear account and add your website to your workspace.
 2. Install this plugin and pair it with the code from your dashboard — there are no API keys to copy or paste.
-3. Choose a language in the dashboard, preview a translated product or page in test mode, then switch it live. On an assistant plan, enable the assistant and public-content synchronization.
+3. Choose a language in the dashboard, preview a translated product or page in test mode, then switch it live. With the assistant enabled, choose whether to share public pages and product content, then test a real question.
 
 Need a walkthrough?
 
@@ -50,7 +50,9 @@ Need a walkthrough?
 
 = Plans =
 
-The plugin is free software. A Free plan includes 3,000 translated words a month in one language, with no card needed; translation and AI customer support together start at $19/month, billed monthly in US dollars. Current plans and allowances: https://app.tradegear.org/translations
+The plugin is free software. A Free plan includes 3,000 translated words a month in one language and 20 completed assistant replies, with no card needed; paid plans add more languages and allowance, and translation and AI customer support together start at $19/month, billed monthly in US dollars. A conversation can contain several replies, and each completed reply counts once. When the allowance is used, new replies pause until renewal or an upgrade; there are no automatic overage charges. Current plans and allowances: https://app.tradegear.org/translations
+
+Using Wix instead of WordPress? The Wix app and its setup guide are at https://app.tradegear.org/translations/wix
 
 A TradeGear account is required for the hosted translation and assistant features. Activation alone does not enable translation, launch chat or send knowledge to TradeGear — those features start only when a site administrator configures and enables them. The optional "Powered by TradeGear" link is off by default and can be enabled or disabled in Settings > TradeGear, independently of the plan.
 
@@ -97,7 +99,7 @@ Contact: info.tradegear@gmail.com
 The hosted features need a TradeGear account, site connection and applicable allowance. Installing the plugin does not create an account or start a subscription.
 
 = Is there a free plan? =
-Yes. The Free plan includes 3,000 translated words a month in one language, with no card needed. Paid plans add more languages and allowance and include the AI customer assistant; translation and AI support together start at $19/month, billed monthly in US dollars. Current plans and allowances: https://app.tradegear.org/translations
+Yes. The Free plan includes 3,000 translated words a month in one language and 20 completed assistant replies, with no card needed. Paid plans add more languages and allowance; translation and AI support together start at $19/month, billed monthly in US dollars. A conversation can contain several replies, and each completed reply counts once. When the reply allowance is used, new replies pause until renewal or an upgrade; there are no automatic overage charges. Current plans and allowances: https://app.tradegear.org/translations
 
 = What does the assistant know about my business? =
 Only the public content you enable. Knowledge synchronization sends published pages and catalogue-visible products — titles, descriptions, URLs, prices and stock status — and excludes drafts, password-protected content, hidden products, your configured page exclusions, and WooCommerce cart, checkout and account pages. You choose which pages are included and whether products sync, and removals are synchronized. The assistant answers from that content and links back to the page it used. Nothing is sent until an administrator enables knowledge synchronization, and switching it off asks the assistant to forget what it was given.
@@ -135,6 +137,11 @@ Yes. When one of them serves the sitemaps, each language's sitemap at /es/sitema
 No. The distribution includes the PHP source, readable JavaScript/CSS, this readme and the GPL licence. Tests, private configuration and credentials are excluded.
 
 == Changelog ==
+
+= 1.0.1 =
+* Correct the public description of the Free plan: it includes 20 completed assistant replies as well as 3,000 translated words in one language.
+* Add the Wix app and setup guide link for merchants comparing platforms.
+* Clarify that a customer reply needs an enabled delivery channel, and that provider acceptance is not proof of delivery.
 
 = 1.0.0 =
 * First stable major release. Existing settings, connections, translations and local tables are preserved; no re-pairing or data migration is required.

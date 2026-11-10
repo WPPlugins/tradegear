@@ -121,6 +121,10 @@ class TradeGear_Connect
         $a['site_id'] = $assistant['siteId'];
         $a['chat_key'] = $assistant['chatKey'];
         $a['api_url'] = rtrim($assistant['apiUrl'], '/');
+        // A connection is a set of credentials. A server that predates order help sends no
+        // commerce key, and the plugin must not keep using one from a previous connection.
+        $a['commerce_key'] = is_string($assistant['commerceKey'] ?? null)
+            && strlen((string)$assistant['commerceKey']) >= 32 ? (string)$assistant['commerceKey'] : '';
         update_option(TradeGear_Assistant::OPTION, $a, false);
 
         $sync = TradeGear_Assistant_Sync::config();

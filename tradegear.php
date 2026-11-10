@@ -2,7 +2,7 @@
 /**
  * Plugin Name: TradeGear – AI Translation & Multilingual Customer Assistant
  * Description: AI translation for your WordPress or WooCommerce site, and an assistant that answers customers in their own language. Connect with a code from your TradeGear dashboard.
- * Version:     1.0.0
+ * Version:     1.0.1
  * Author:      TradeGear
  * Plugin URI:  https://app.tradegear.org/translations
  * Requires at least: 6.9
@@ -43,6 +43,7 @@ require_once __DIR__ . '/includes/class-connect.php';
 require_once __DIR__ . '/includes/class-lifecycle.php';
 require_once __DIR__ . '/includes/class-seo-check.php';
 require_once __DIR__ . '/includes/class-assistant.php';
+require_once __DIR__ . '/includes/class-orders.php';
 require_once __DIR__ . '/includes/class-assistant-sync.php';
 require_once __DIR__ . '/includes/class-warm.php';
 
@@ -535,6 +536,7 @@ class TradeGear_Bootstrap
 // everything that matters (Weglot itself boots here too).
 if (!defined('TRADEGEAR_TEST')) {
     TradeGear_Assistant::register();
+    TradeGear_Orders::register();
     TradeGear_Assistant_Sync::register();
     TradeGear_Connect::register();
     TradeGear_Diagnostics::register();

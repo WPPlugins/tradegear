@@ -418,6 +418,22 @@ class TradeGear_Admin
         $status = TradeGear_Assistant_Sync::status();
         $next = wp_next_scheduled(TradeGear_Assistant_Sync::HOOK_RECONCILE);
         $fmt = get_option('date_format') . ' ' . get_option('time_format');
+        // A paired chat launcher is not proof that the assistant has business knowledge.
+        // Keep sharing opt-in, but make the missing setup visible before visitors find it.
+        $knowledge_notice = '';
+        if (!empty($assistant['enabled'])) {
+            if (empty($sync['enabled'])) {
+                $knowledge_notice = __('Your assistant needs business knowledge to answer visitors. Enable Business knowledge below and save your website settings to share public content.', 'tradegear');
+            } elseif (empty($sync['products']) && empty($sync['pages'])) {
+                $knowledge_notice = __('Your assistant has no selected knowledge sources. Choose published products or pages under Advanced and save your website settings.', 'tradegear');
+            } elseif (empty($status['last_success'])) {
+                $knowledge_notice = $status['error'] !== ''
+                    ? __('Your assistant is not ready to answer visitors: the first knowledge synchronization failed. See Knowledge status below; WordPress will retry automatically.', 'tradegear')
+                    : __('Your assistant is preparing its business knowledge in the background. It will be ready to answer visitors after the first successful synchronization.', 'tradegear');
+            } elseif (empty($status['documents'])) {
+                $knowledge_notice = __('Your assistant has no public content to answer from. Check your published products, pages and content exclusions below.', 'tradegear');
+            }
+        }
         ?>
         <div class="wrap" data-tradegear-simple>
         <h1><?php esc_html_e('TradeGear', 'tradegear'); ?></h1>
@@ -429,6 +445,9 @@ class TradeGear_Admin
         <?php endif; ?>
         <?php TradeGear_Connect::render_settings(true); ?>
         <?php TradeGear_Diagnostics::render(); ?>
+        <?php if ($knowledge_notice !== ''): ?>
+        <div class="notice notice-warning" data-tradegear-assistant-readiness role="status"><p><?php echo esc_html($knowledge_notice); ?></p></div>
+        <?php endif; ?>
         <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
             <input type="hidden" name="action" value="tradegear_features">
             <?php wp_nonce_field('tradegear_features'); ?>
