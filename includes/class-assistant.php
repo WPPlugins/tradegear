@@ -77,6 +77,7 @@ class TradeGear_Assistant
             'pageUrl' => $cfg['page_url'], 'origin' => self::origin(home_url('/')),
             'sessionUrl' => rest_url('sd-translate/v1/assistant/session'),
             'chatUrl' => rest_url('sd-translate/v1/assistant/chat'),
+            'supportUrl' => rest_url('sd-translate/v1/assistant/support'),
             'orders' => TradeGear_Orders::configured($cfg) ? TradeGear_Orders::public_config($cfg) : null,
             'language' => self::language(), 'prefixMap' => $translation['prefix_map'],
             'prefix' => TradeGear_Bootstrap::current_prefix(),
@@ -101,7 +102,7 @@ class TradeGear_Assistant
 
     public static function routes(): void
     {
-        foreach (['session' => 'start_session', 'chat' => 'chat'] as $path => $method) {
+        foreach (['session' => 'start_session', 'chat' => 'chat', 'support' => 'support'] as $path => $method) {
             register_rest_route('sd-translate/v1', '/assistant/' . $path, [
                 'methods' => 'POST', 'callback' => [self::class, $method],
                 'permission_callback' => [self::class, 'permission'],
@@ -180,6 +181,21 @@ class TradeGear_Assistant
         return $updated === 1;
     }
 
+    private static function upstream(string $path, array $body, int $timeout)
+    {
+        $cfg = self::config();
+        return wp_remote_post(rtrim($cfg['api_url'], '/') . $path, [
+            'timeout'=>$timeout, 'redirection'=>0, 'sslverify'=>true, 'limit_response_size'=>100000,
+            'headers'=>['Content-Type'=>'application/json', 'Authorization'=>'Bearer ' . $cfg['chat_key'], 'X-Site-Id'=>$cfg['site_id']],
+            'body'=>wp_json_encode($body),
+        ]);
+    }
+
+    private static function valid_id($value): bool
+    {
+        return is_string($value) && preg_match('/^[a-zA-Z0-9_-]{16,80}$/D', $value) === 1;
+    }
+
     public static function chat($request)
     {
         $visitor = self::visitor();
@@ -190,7 +206,7 @@ class TradeGear_Assistant
         $message = is_array($body) && is_string($body['message'] ?? null) ? trim($body['message']) : '';
         $request_id = is_array($body) && is_string($body['requestId'] ?? null) ? $body['requestId'] : '';
         $language = is_array($body) && is_string($body['language'] ?? null) ? $body['language'] : '';
-        if ($message === '' || mb_strlen($message) > 4000 || !preg_match('/^[a-zA-Z0-9_-]{16,80}$/D', $request_id)
+        if ($message === '' || mb_strlen($message) > 4000 || !self::valid_id($request_id)
             // Language membership belongs to the registered assistant site. Keep the
             // bridge compatible with account-managed languages and regional codes.
             || !TradeGear_Config::valid_language($language)) {
@@ -200,12 +216,8 @@ class TradeGear_Assistant
             || !self::rate_limit('ip:' . sanitize_text_field(wp_unslash($_SERVER['REMOTE_ADDR'] ?? 'unknown')), 30)) {
             return self::response(['error'=>__('Please wait a minute before sending another message.', 'tradegear')], 429);
         }
-        $cfg = self::config();
-        $upstream = wp_remote_post(rtrim($cfg['api_url'], '/') . '/api/chat', [
-            'timeout'=>55, 'redirection'=>0, 'sslverify'=>true, 'limit_response_size'=>100000,
-            'headers'=>['Content-Type'=>'application/json', 'Authorization'=>'Bearer ' . $cfg['chat_key'], 'X-Site-Id'=>$cfg['site_id']],
-            'body'=>wp_json_encode(['message'=>$message, 'sessionId'=>$visitor, 'requestId'=>$request_id, 'language'=>$language]),
-        ]);
+        $upstream = self::upstream('/api/chat', ['message'=>$message, 'sessionId'=>$visitor,
+            'requestId'=>$request_id, 'language'=>$language, 'supportOutcomes'=>true], 55);
         if (is_wp_error($upstream)) {
             TradeGear_Diagnostics::record('chat', 'unavailable');
             return self::response(['error'=>__('Assistant temporarily unavailable.', 'tradegear')], 503);
@@ -237,7 +249,65 @@ class TradeGear_Assistant
             }
         }
         TradeGear_Diagnostics::record('chat', 'ok', 200);
-        return self::response(['reply'=>$data['reply'], 'sources'=>$sources]);
+        $reply = ['reply'=>$data['reply'], 'sources'=>$sources];
+        if (($data['outcome'] ?? '') === 'needs_human') {
+            $offer = self::upstream('/api/chat/support/offer', [
+                'sessionId'=>$visitor, 'issue'=>$message, 'requestId'=>$request_id,
+            ], 4);
+            if (!is_wp_error($offer) && (int)wp_remote_retrieve_response_code($offer) === 200) {
+                $result = json_decode(wp_remote_retrieve_body($offer), true);
+                if (self::valid_id($result['offerId'] ?? null)) {
+                    $reply['supportOffer'] = $result['offerId'];
+                }
+            }
+        }
+        return self::response($reply);
+    }
+
+    public static function support($request)
+    {
+        $visitor = self::visitor();
+        if ($visitor === '' || !hash_equals(self::csrf($visitor), (string)$request->get_header('x-sd-assistant-csrf'))) {
+            return self::response(['error'=>__('Session expired. Reopen the chat.', 'tradegear')], 403);
+        }
+        $body = $request->get_json_params();
+        $action = $body['action'] ?? '';
+        $invalid = ['error'=>__('Invalid support request.', 'tradegear')];
+        $payload = ['sessionId'=>$visitor];
+        if ($action === 'accept') {
+            $email = is_string($body['email'] ?? null) ? trim($body['email']) : '';
+            if (!self::valid_id($body['offerId'] ?? null) || !self::valid_id($body['requestId'] ?? null)
+                || ($body['consent'] ?? false) !== true || strlen($email) > 254 || !is_email($email)) {
+                return self::response($invalid, 400);
+            }
+            $payload += ['offerId'=>$body['offerId'], 'email'=>$email, 'consent'=>true, 'requestId'=>$body['requestId']];
+        } elseif ($action === 'status' || $action === 'message') {
+            if (!self::valid_id($body['caseGrant'] ?? null)) {
+                return self::response($invalid, 400);
+            }
+            $payload['caseGrant'] = $body['caseGrant'];
+            if ($action === 'message') {
+                $message = is_string($body['message'] ?? null) ? trim($body['message']) : '';
+                if ($message === '' || mb_strlen($message) > 4000 || !self::valid_id($body['requestId'] ?? null)) {
+                    return self::response($invalid, 400);
+                }
+                $payload += ['message'=>$message, 'requestId'=>$body['requestId']];
+            }
+        } else {
+            return self::response($invalid, 400);
+        }
+        $ip = sanitize_text_field(wp_unslash($_SERVER['REMOTE_ADDR'] ?? 'unknown'));
+        if (!self::rate_limit('support:visitor:' . $visitor, 10) || !self::rate_limit('support:ip:' . $ip, 60)) {
+            return self::response(['error'=>__('Please wait a minute before trying again.', 'tradegear')], 429);
+        }
+        $upstream = self::upstream('/api/chat/support/' . $action, $payload, 9);
+        $status = is_wp_error($upstream) ? 503 : (int)wp_remote_retrieve_response_code($upstream);
+        if ($status === 200) {
+            $result = json_decode(wp_remote_retrieve_body($upstream), true);
+            if (is_array($result)) { return self::response($result); }
+        }
+        return self::response(['error'=>__('Could not complete the support request.', 'tradegear')],
+            in_array($status, [400,403,404,409,410,429], true) ? $status : 503);
     }
 
     public static function save_settings(): void

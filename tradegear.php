@@ -2,7 +2,7 @@
 /**
  * Plugin Name: TradeGear – AI Translation & Multilingual Customer Assistant
  * Description: AI translation for your WordPress or WooCommerce site, and an assistant that answers customers in their own language. Connect with a code from your TradeGear dashboard.
- * Version:     1.0.1
+ * Version:     1.1.0
  * Author:      TradeGear
  * Plugin URI:  https://app.tradegear.org/translations
  * Requires at least: 6.9
@@ -25,7 +25,7 @@ if (defined('TRADEGEAR_LOADED') || defined('SD_TRANSLATE_LOADED')) { return; }
 
 define('TRADEGEAR_LOADED', true);
 define('TRADEGEAR_FILE', __FILE__);
-define('TRADEGEAR_VERSION', '1.0.0');
+define('TRADEGEAR_VERSION', '1.1.0');
 
 require_once __DIR__ . '/includes/class-config.php';
 require_once __DIR__ . '/includes/class-diagnostics.php';
@@ -61,8 +61,6 @@ class TradeGear_Bootstrap
 
     public static function boot(): void
     {
-        if (defined('TRADEGEAR_TEST')) { return; } // pure-function tests only
-
         $config = self::config();
 
         // Admin page is always available (turn the layer on from the UI).
@@ -134,12 +132,10 @@ class TradeGear_Bootstrap
             self::filter_template_output('finish_switcher');
             return;
         }
-        if ($gate !== TradeGear_Gate::TRANSLATE) { return; }
-
-        // --- gate says translate: engage everything ---
-        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Presentation-only flag; does not write settings or grant authorization.
-        if (!empty($_GET['tradegear_notrans'])) { return; } // escape hatch
-
+        // Private cart/checkout bodies bypass translation, but Woo redirects must
+        // keep the routed language (including checkout -> empty cart redirects).
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Presentation-only escape hatch.
+        if (!empty($_GET['tradegear_notrans'])) { return; }
         if (self::$matched !== null) {
             add_filter('wp_redirect', [self::class, 'filter_wp_redirect'], 10, 2);
             $cookie = TradeGear_Router::lang_cookie($lang, sanitize_text_field(wp_unslash($_COOKIE['tradegear_lang'] ?? '')));
@@ -151,6 +147,8 @@ class TradeGear_Bootstrap
             add_filter('woocommerce_cart_fragment_name', $per_language);
             add_filter('woocommerce_cart_hash_key', $per_language);
         }
+
+        if ($gate !== TradeGear_Gate::TRANSLATE) { return; }
 
         if (self::$is_ajax) {
             // WooCommerce hands its AJAX HTML over as values: the cart fragments through its
