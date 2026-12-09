@@ -61,6 +61,426 @@ class TradeGear_Orders
         return self::credentials_ready($cfg) && self::lookup_on($cfg);
     }
 
+    /**
+     * Every shopper-visible word of the order panel, in the visitor's language.
+     *
+     * One table for the markup, the browser panel and the order panel's own replies, so the
+     * panel cannot speak two languages at once. English is the exact wording the panel used
+     * before it followed the page; a language whose wording is already in the Shopify theme
+     * extension's locale files uses that wording, so a shopper meets the same words on both
+     * platforms. Values with a variable part carry %s; the browser fills them with format().
+     */
+    public static function strings(string $language): array
+    {
+        $all = [
+            'en' => [
+                'open_button' => 'Track an order',
+                'title' => 'Order help',
+                'order_reference' => 'Order reference',
+                'email' => 'Email used for the order',
+                'send_code' => 'Send verification code',
+                'code' => 'Verification code',
+                'verify' => 'Verify order',
+                'amend_title' => 'Correct the shipping address',
+                'amend_note' => 'Only the address you confirm is changed. The order must not have been handed to fulfilment.',
+                'address1' => 'Address line 1',
+                'address2' => 'Address line 2',
+                'city' => 'City',
+                'state' => 'State / region',
+                'postcode' => 'Postcode',
+                'show_change' => 'Show exact change',
+                'case_title' => 'Ask the shop for help',
+                'case_note' => 'A person can review this case. Your order will be linked only after you agree.',
+                'contact' => 'Contact email',
+                'consent' => 'I agree to open a support case for this order',
+                'open_case' => 'Open a case',
+                'message' => 'Add a message',
+                'send_message' => 'Send message',
+                'close' => 'Close order help',
+                'unavailable' => 'Order help is temporarily unavailable.',
+                'expired_session' => 'The code or this chat session has expired. Reopen the chat and try again.',
+                'verify_again' => 'Verify the order again to continue.',
+                'active_action' => 'A change is already being checked for this order. Wait for its result before trying another.',
+                'order_changed' => 'The order changed while you were looking. Refresh the status and review it again.',
+                'step_expired' => 'This step has expired. Start again.',
+                'too_many' => 'Please wait a minute before trying again.',
+                'unavailable_shortly' => 'Order help is temporarily unavailable. Try again shortly.',
+                'step_failed' => 'That order step could not be completed. Check the details and try again.',
+                'order_heading' => 'Order %s',
+                'status_line' => 'Status: %s · %s',
+                'checked' => 'Checked %s',
+                'carrier' => 'Carrier',
+                'track' => 'Track',
+                'no_tracking' => 'The shop has not published a tracking number yet.',
+                'shipping_address' => 'Shipping address: %s',
+                'unknown' => 'unknown',
+                'confirm_title' => 'Confirm this exact change',
+                'field' => 'Field',
+                'now' => 'Now',
+                'after' => 'After',
+                'confirm_note' => 'This change is not made until you confirm it. The shop checks the order again before writing.',
+                'confirm_button' => 'Confirm address correction',
+                'case_heading' => 'Case %s',
+                'handling_team' => 'with the shop team',
+                'handling_assistant' => 'with the assistant',
+                'from_you' => 'You',
+                'from_shop' => 'Shop',
+                'case_reviewing' => 'The shop assistant is reviewing the case and will post the next step here.',
+                'sent_notice' => 'If those details match an order, we sent a code to the email on it.',
+                'change_required' => 'Change at least one address field first.',
+                'saved_ok' => 'The address correction was saved by the shop.',
+                'not_made' => 'The shop did not make the change. Nothing was altered.',
+                'checking' => 'The shop is checking whether the change was saved. Do not repeat the edit; reopen this panel for the result.',
+                'case_contact_required' => 'Enter a contact email and agree to open a case.',
+                'the_order' => 'the order',
+                'opening' => 'Opening your order…',
+                'link_expired' => 'This link has expired. Enter your order details to get a code.',
+                'link_failed' => 'This link could not be used. Enter your order details to get a code.',
+                'status_pending' => 'Payment pending',
+                'status_on_hold' => 'On hold',
+                'status_processing' => 'Paid',
+                'status_completed' => 'Completed',
+                'status_cancelled' => 'Order cancelled',
+                'status_refunded' => 'Refunded',
+                'status_failed' => 'Payment failed',
+                'fulfilment_unfulfilled' => 'Not shipped yet',
+                'fulfilment_processing' => 'Being prepared',
+                'fulfilment_fulfilled' => 'Shipped',
+                'fulfilment_dispatched' => 'On its way',
+                'fulfilment_closed' => 'Closed',
+                'fulfilment_unknown' => 'Not known yet',
+                'case_status_open' => 'Open',
+                'case_status_closed' => 'Closed',
+                'case_status_resolved' => 'Resolved',
+            ],
+            'de' => [
+                'open_button' => 'Bestellung verfolgen',
+                'title' => 'Bestellhilfe',
+                'order_reference' => 'Bestellnummer',
+                'email' => 'E-Mail-Adresse der Bestellung',
+                'send_code' => 'Bestätigungscode senden',
+                'code' => 'Bestätigungscode',
+                'verify' => 'Bestellung bestätigen',
+                'amend_title' => 'Lieferadresse korrigieren',
+                'amend_note' => 'Nur die Adresse, die Sie bestätigen, wird geändert. Die Bestellung darf noch nicht an die Kommissionierung übergeben worden sein.',
+                'address1' => 'Adresszeile 1',
+                'address2' => 'Adresszeile 2',
+                'city' => 'Ort',
+                'state' => 'Bundesland / Region',
+                'postcode' => 'Postleitzahl',
+                'show_change' => 'Genaue Änderung anzeigen',
+                'case_title' => 'Hilfe vom Shop anfordern',
+                'case_note' => 'Eine Person kann diesen Fall prüfen. Ihre Bestellung wird erst verknüpft, wenn Sie zustimmen.',
+                'contact' => 'Kontakt-E-Mail',
+                'consent' => 'Ich stimme zu, einen Supportfall für diese Bestellung zu eröffnen',
+                'open_case' => 'Fall eröffnen',
+                'message' => 'Nachricht hinzufügen',
+                'send_message' => 'Nachricht senden',
+                'close' => 'Bestellhilfe schließen',
+                'unavailable' => 'Die Bestellhilfe ist vorübergehend nicht verfügbar.',
+                'expired_session' => 'Der Code oder diese Chat-Sitzung ist abgelaufen. Öffnen Sie den Chat erneut und versuchen Sie es noch einmal.',
+                'verify_again' => 'Bestätigen Sie die Bestellung erneut, um fortzufahren.',
+                'active_action' => 'Für diese Bestellung wird bereits eine Änderung geprüft. Warten Sie auf das Ergebnis, bevor Sie eine weitere versuchen.',
+                'order_changed' => 'Die Bestellung hat sich während Ihrer Ansicht geändert. Aktualisieren Sie den Status und prüfen Sie sie erneut.',
+                'step_expired' => 'Dieser Schritt ist abgelaufen. Beginnen Sie erneut.',
+                'too_many' => 'Zu viele Anfragen. Versuchen Sie es in einigen Minuten erneut.',
+                'unavailable_shortly' => 'Die Bestellhilfe ist vorübergehend nicht verfügbar. Versuchen Sie es gleich noch einmal.',
+                'step_failed' => 'Dieser Bestellschritt konnte nicht abgeschlossen werden. Prüfen Sie die Angaben und versuchen Sie es erneut.',
+                'order_heading' => 'Bestellung %s',
+                'status_line' => 'Status: %s · %s',
+                'checked' => 'Geprüft am %s',
+                'carrier' => 'Versanddienstleister',
+                'track' => 'Verfolgen',
+                'no_tracking' => 'Noch keine Sendungsnummer.',
+                'shipping_address' => 'Lieferadresse: %s',
+                'unknown' => 'unbekannt',
+                'confirm_title' => 'Diese genaue Änderung bestätigen',
+                'field' => 'Feld',
+                'now' => 'Jetzt',
+                'after' => 'Danach',
+                'confirm_note' => 'Diese Änderung wird erst vorgenommen, wenn Sie sie bestätigen. Der Shop prüft die Bestellung vor dem Schreiben erneut.',
+                'confirm_button' => 'Adresskorrektur bestätigen',
+                'case_heading' => 'Fall %s',
+                'handling_team' => 'beim Shop-Team',
+                'handling_assistant' => 'beim Assistenten',
+                'from_you' => 'Sie',
+                'from_shop' => 'Shop',
+                'case_reviewing' => 'Der Shop-Assistent prüft den Fall und stellt den nächsten Schritt hier ein.',
+                'sent_notice' => 'Wenn die Angaben zu einer Bestellung passen, haben wir einen Code an die dort hinterlegte E-Mail-Adresse gesendet.',
+                'change_required' => 'Ändern Sie zuerst mindestens ein Adressfeld.',
+                'saved_ok' => 'Die Adresskorrektur wurde vom Shop gespeichert.',
+                'not_made' => 'Der Shop hat die Änderung nicht vorgenommen. Es wurde nichts geändert.',
+                'checking' => 'Der Shop prüft, ob die Änderung gespeichert wurde. Wiederholen Sie die Bearbeitung nicht; öffnen Sie dieses Fenster erneut, um das Ergebnis zu sehen.',
+                'case_contact_required' => 'Geben Sie eine Kontakt-E-Mail-Adresse ein und stimmen Sie dem Eröffnen eines Falls zu.',
+                'the_order' => 'die Bestellung',
+                'opening' => 'Ihre Bestellung wird geöffnet…',
+                'link_expired' => 'Dieser Link ist abgelaufen. Geben Sie Ihre Bestelldaten ein, um einen Code zu erhalten.',
+                'link_failed' => 'Dieser Link konnte nicht verwendet werden. Geben Sie Ihre Bestelldaten ein, um einen Code zu erhalten.',
+                'status_pending' => 'Zahlung ausstehend',
+                'status_on_hold' => 'Zurückgestellt',
+                'status_processing' => 'Bezahlt',
+                'status_completed' => 'Abgeschlossen',
+                'status_cancelled' => 'Bestellung storniert',
+                'status_refunded' => 'Erstattet',
+                'status_failed' => 'Zahlung fehlgeschlagen',
+                'fulfilment_unfulfilled' => 'Noch nicht versandt',
+                'fulfilment_processing' => 'In Vorbereitung',
+                'fulfilment_fulfilled' => 'Versandt',
+                'fulfilment_dispatched' => 'Unterwegs',
+                'fulfilment_closed' => 'Abgeschlossen',
+                'fulfilment_unknown' => 'Noch nicht bekannt',
+                'case_status_open' => 'Offen',
+                'case_status_closed' => 'Geschlossen',
+                'case_status_resolved' => 'Gelöst',
+            ],
+            'es' => [
+                'open_button' => 'Sigue un pedido',
+                'title' => 'Ayuda con el pedido',
+                'order_reference' => 'Referencia del pedido',
+                'email' => 'Correo electrónico del pedido',
+                'send_code' => 'Enviar código de verificación',
+                'code' => 'Código de verificación',
+                'verify' => 'Verificar pedido',
+                'amend_title' => 'Corrige la dirección de envío',
+                'amend_note' => 'Solo se cambia la dirección que confirmes. El pedido no debe haberse entregado aún a preparación.',
+                'address1' => 'Dirección línea 1',
+                'address2' => 'Dirección línea 2',
+                'city' => 'Ciudad',
+                'state' => 'Provincia / región',
+                'postcode' => 'Código postal',
+                'show_change' => 'Ver el cambio exacto',
+                'case_title' => 'Pide ayuda a la tienda',
+                'case_note' => 'Una persona puede revisar este caso. Tu pedido solo se vinculará después de que aceptes.',
+                'contact' => 'Correo de contacto',
+                'consent' => 'Acepto abrir un caso de soporte para este pedido',
+                'open_case' => 'Abrir un caso',
+                'message' => 'Añade un mensaje',
+                'send_message' => 'Enviar mensaje',
+                'close' => 'Cerrar la ayuda con el pedido',
+                'unavailable' => 'La ayuda con el pedido no está disponible temporalmente.',
+                'expired_session' => 'El código o esta sesión de chat ha caducado. Vuelve a abrir el chat e inténtalo de nuevo.',
+                'verify_again' => 'Vuelve a verificar el pedido para continuar.',
+                'active_action' => 'Ya se está revisando un cambio para este pedido. Espera el resultado antes de intentar otro.',
+                'order_changed' => 'El pedido cambió mientras lo estabas viendo. Actualiza el estado y revísalo de nuevo.',
+                'step_expired' => 'Este paso ha caducado. Empieza de nuevo.',
+                'too_many' => 'Demasiadas solicitudes. Inténtalo de nuevo en unos minutos.',
+                'unavailable_shortly' => 'La ayuda con el pedido no está disponible temporalmente. Inténtalo de nuevo en breve.',
+                'step_failed' => 'No se pudo completar ese paso del pedido. Revisa los datos e inténtalo de nuevo.',
+                'order_heading' => 'Pedido %s',
+                'status_line' => 'Estado: %s · %s',
+                'checked' => 'Comprobado el %s',
+                'carrier' => 'Transportista',
+                'track' => 'Seguir',
+                'no_tracking' => 'Aún no hay número de seguimiento.',
+                'shipping_address' => 'Dirección de envío: %s',
+                'unknown' => 'desconocido',
+                'confirm_title' => 'Confirma este cambio exacto',
+                'field' => 'Campo',
+                'now' => 'Ahora',
+                'after' => 'Después',
+                'confirm_note' => 'Este cambio no se hace hasta que lo confirmes. La tienda revisa el pedido otra vez antes de escribir.',
+                'confirm_button' => 'Confirmar la corrección de la dirección',
+                'case_heading' => 'Caso %s',
+                'handling_team' => 'con el equipo de la tienda',
+                'handling_assistant' => 'con el asistente',
+                'from_you' => 'Tú',
+                'from_shop' => 'Tienda',
+                'case_reviewing' => 'El asistente de la tienda está revisando el caso y publicará el siguiente paso aquí.',
+                'sent_notice' => 'Si esos datos coinciden con un pedido, hemos enviado un código al correo electrónico del pedido.',
+                'change_required' => 'Cambia al menos un campo de la dirección primero.',
+                'saved_ok' => 'La tienda ha guardado la corrección de la dirección.',
+                'not_made' => 'La tienda no hizo el cambio. No se ha modificado nada.',
+                'checking' => 'La tienda está comprobando si se guardó el cambio. No repitas la edición; vuelve a abrir este panel para ver el resultado.',
+                'case_contact_required' => 'Introduce un correo de contacto y acepta abrir un caso.',
+                'the_order' => 'el pedido',
+                'opening' => 'Abriendo tu pedido…',
+                'link_expired' => 'Este enlace ha caducado. Introduce los datos de tu pedido para recibir un código.',
+                'link_failed' => 'No se pudo usar este enlace. Introduce los datos de tu pedido para recibir un código.',
+                'status_pending' => 'Pago pendiente',
+                'status_on_hold' => 'En espera',
+                'status_processing' => 'Pagado',
+                'status_completed' => 'Completado',
+                'status_cancelled' => 'Pedido cancelado',
+                'status_refunded' => 'Reembolsado',
+                'status_failed' => 'Pago fallido',
+                'fulfilment_unfulfilled' => 'Aún no enviado',
+                'fulfilment_processing' => 'En preparación',
+                'fulfilment_fulfilled' => 'Enviado',
+                'fulfilment_dispatched' => 'En camino',
+                'fulfilment_closed' => 'Cerrado',
+                'fulfilment_unknown' => 'Aún no se sabe',
+                'case_status_open' => 'Abierto',
+                'case_status_closed' => 'Cerrado',
+                'case_status_resolved' => 'Resuelto',
+            ],
+            'fr' => [
+                'open_button' => 'Suivre une commande',
+                'title' => 'Aide aux commandes',
+                'order_reference' => 'Référence de la commande',
+                'email' => 'E-mail utilisé pour la commande',
+                'send_code' => 'Envoyer un code de vérification',
+                'code' => 'Code de vérification',
+                'verify' => 'Vérifier la commande',
+                'amend_title' => 'Corriger l\'adresse de livraison',
+                'amend_note' => 'Seule l\'adresse que vous confirmez est modifiée. La commande ne doit pas encore avoir été remise à la préparation.',
+                'address1' => 'Adresse ligne 1',
+                'address2' => 'Adresse ligne 2',
+                'city' => 'Ville',
+                'state' => 'Région / État',
+                'postcode' => 'Code postal',
+                'show_change' => 'Afficher la modification exacte',
+                'case_title' => 'Demander de l\'aide à la boutique',
+                'case_note' => 'Une personne peut examiner ce dossier. Votre commande ne sera liée qu\'après votre accord.',
+                'contact' => 'E-mail de contact',
+                'consent' => 'J\'accepte d\'ouvrir un dossier d\'assistance pour cette commande',
+                'open_case' => 'Ouvrir un dossier',
+                'message' => 'Ajouter un message',
+                'send_message' => 'Envoyer le message',
+                'close' => 'Fermer l\'aide aux commandes',
+                'unavailable' => 'L\'aide aux commandes est momentanément indisponible.',
+                'expired_session' => 'Le code ou cette session de chat a expiré. Rouvrez le chat et réessayez.',
+                'verify_again' => 'Vérifiez à nouveau la commande pour continuer.',
+                'active_action' => 'Une modification est déjà en cours de vérification pour cette commande. Attendez son résultat avant d\'en essayer une autre.',
+                'order_changed' => 'La commande a changé pendant que vous la consultiez. Actualisez le statut et vérifiez-la à nouveau.',
+                'step_expired' => 'Cette étape a expiré. Recommencez.',
+                'too_many' => 'Trop de demandes. Réessayez dans quelques minutes.',
+                'unavailable_shortly' => 'L\'aide aux commandes est momentanément indisponible. Réessayez dans un instant.',
+                'step_failed' => 'Cette étape de la commande n\'a pas pu être terminée. Vérifiez les informations et réessayez.',
+                'order_heading' => 'Commande %s',
+                'status_line' => 'Statut : %s · %s',
+                'checked' => 'Vérifié le %s',
+                'carrier' => 'Transporteur',
+                'track' => 'Suivre',
+                'no_tracking' => 'Pas encore de numéro de suivi.',
+                'shipping_address' => 'Adresse de livraison : %s',
+                'unknown' => 'inconnu',
+                'confirm_title' => 'Confirmer cette modification exacte',
+                'field' => 'Champ',
+                'now' => 'Actuel',
+                'after' => 'Après',
+                'confirm_note' => 'Cette modification n\'est appliquée qu\'après votre confirmation. La boutique vérifie à nouveau la commande avant d\'écrire.',
+                'confirm_button' => 'Confirmer la correction de l\'adresse',
+                'case_heading' => 'Dossier %s',
+                'handling_team' => 'avec l\'équipe de la boutique',
+                'handling_assistant' => 'avec l\'assistant',
+                'from_you' => 'Vous',
+                'from_shop' => 'Boutique',
+                'case_reviewing' => 'L\'assistant de la boutique examine le dossier et publiera la prochaine étape ici.',
+                'sent_notice' => 'Si ces informations correspondent à une commande, nous avons envoyé un code à l\'adresse e-mail associée.',
+                'change_required' => 'Modifiez d\'abord au moins un champ de l\'adresse.',
+                'saved_ok' => 'La boutique a enregistré la correction de l\'adresse.',
+                'not_made' => 'La boutique n\'a pas effectué la modification. Rien n\'a été changé.',
+                'checking' => 'La boutique vérifie si la modification a été enregistrée. Ne répétez pas la modification ; rouvrez ce panneau pour voir le résultat.',
+                'case_contact_required' => 'Saisissez un e-mail de contact et acceptez d\'ouvrir un dossier.',
+                'the_order' => 'la commande',
+                'opening' => 'Ouverture de votre commande…',
+                'link_expired' => 'Ce lien a expiré. Saisissez les informations de votre commande pour recevoir un code.',
+                'link_failed' => 'Ce lien n\'a pas pu être utilisé. Saisissez les informations de votre commande pour recevoir un code.',
+                'status_pending' => 'Paiement en attente',
+                'status_on_hold' => 'En attente',
+                'status_processing' => 'Payée',
+                'status_completed' => 'Terminée',
+                'status_cancelled' => 'Commande annulée',
+                'status_refunded' => 'Remboursée',
+                'status_failed' => 'Paiement échoué',
+                'fulfilment_unfulfilled' => 'Pas encore expédiée',
+                'fulfilment_processing' => 'En préparation',
+                'fulfilment_fulfilled' => 'Expédiée',
+                'fulfilment_dispatched' => 'En cours d\'acheminement',
+                'fulfilment_closed' => 'Clôturée',
+                'fulfilment_unknown' => 'Pas encore connue',
+                'case_status_open' => 'Ouvert',
+                'case_status_closed' => 'Fermé',
+                'case_status_resolved' => 'Résolu',
+            ],
+            'it' => [
+                'open_button' => 'Traccia un ordine',
+                'title' => 'Assistenza ordini',
+                'order_reference' => 'Riferimento dell\'ordine',
+                'email' => 'Email usata per l\'ordine',
+                'send_code' => 'Invia il codice di verifica',
+                'code' => 'Codice di verifica',
+                'verify' => 'Verifica l\'ordine',
+                'amend_title' => 'Correggi l\'indirizzo di spedizione',
+                'amend_note' => 'Viene modificato solo l\'indirizzo che confermi. L\'ordine non deve essere già stato passato alla preparazione.',
+                'address1' => 'Indirizzo riga 1',
+                'address2' => 'Indirizzo riga 2',
+                'city' => 'Città',
+                'state' => 'Provincia / regione',
+                'postcode' => 'Codice postale',
+                'show_change' => 'Mostra la modifica esatta',
+                'case_title' => 'Chiedi aiuto al negozio',
+                'case_note' => 'Una persona può esaminare questo caso. Il tuo ordine sarà collegato solo dopo il tuo consenso.',
+                'contact' => 'Email di contatto',
+                'consent' => 'Accetto di aprire un caso di assistenza per questo ordine',
+                'open_case' => 'Apri un caso',
+                'message' => 'Aggiungi un messaggio',
+                'send_message' => 'Invia messaggio',
+                'close' => 'Chiudi l\'assistenza ordini',
+                'unavailable' => 'L\'assistenza ordini non è disponibile al momento.',
+                'expired_session' => 'Il codice o questa sessione chat è scaduto. Riapri la chat e riprova.',
+                'verify_again' => 'Verifica di nuovo l\'ordine per continuare.',
+                'active_action' => 'È già in corso il controllo di una modifica per questo ordine. Attendi il risultato prima di provarne un\'altra.',
+                'order_changed' => 'L\'ordine è cambiato mentre lo stavi guardando. Aggiorna lo stato e controllalo di nuovo.',
+                'step_expired' => 'Questo passaggio è scaduto. Ricomincia.',
+                'too_many' => 'Troppe richieste. Riprova tra qualche minuto.',
+                'unavailable_shortly' => 'L\'assistenza ordini non è disponibile al momento. Riprova tra poco.',
+                'step_failed' => 'Non è stato possibile completare questo passaggio dell\'ordine. Controlla i dati e riprova.',
+                'order_heading' => 'Ordine %s',
+                'status_line' => 'Stato: %s · %s',
+                'checked' => 'Controllato il %s',
+                'carrier' => 'Corriere',
+                'track' => 'Traccia',
+                'no_tracking' => 'Nessun numero di tracciamento per ora.',
+                'shipping_address' => 'Indirizzo di spedizione: %s',
+                'unknown' => 'sconosciuto',
+                'confirm_title' => 'Conferma questa modifica esatta',
+                'field' => 'Campo',
+                'now' => 'Ora',
+                'after' => 'Dopo',
+                'confirm_note' => 'Questa modifica non viene applicata finché non la confermi. Il negozio ricontrolla l\'ordine prima di scrivere.',
+                'confirm_button' => 'Conferma la correzione dell\'indirizzo',
+                'case_heading' => 'Caso %s',
+                'handling_team' => 'con il team del negozio',
+                'handling_assistant' => 'con l\'assistente',
+                'from_you' => 'Tu',
+                'from_shop' => 'Negozio',
+                'case_reviewing' => 'L\'assistente del negozio sta esaminando il caso e pubblicherà qui il prossimo passo.',
+                'sent_notice' => 'Se questi dati corrispondono a un ordine, abbiamo inviato un codice all\'email dell\'ordine.',
+                'change_required' => 'Modifica prima almeno un campo dell\'indirizzo.',
+                'saved_ok' => 'Il negozio ha salvato la correzione dell\'indirizzo.',
+                'not_made' => 'Il negozio non ha effettuato la modifica. Non è stato cambiato nulla.',
+                'checking' => 'Il negozio sta verificando se la modifica è stata salvata. Non ripetere la modifica; riapri questo pannello per vedere il risultato.',
+                'case_contact_required' => 'Inserisci un\'email di contatto e accetta di aprire un caso.',
+                'the_order' => 'l\'ordine',
+                'opening' => 'Apertura del tuo ordine…',
+                'link_expired' => 'Questo link è scaduto. Inserisci i dati del tuo ordine per ricevere un codice.',
+                'link_failed' => 'Non è stato possibile usare questo link. Inserisci i dati del tuo ordine per ricevere un codice.',
+                'status_pending' => 'Pagamento in sospeso',
+                'status_on_hold' => 'In attesa',
+                'status_processing' => 'Pagato',
+                'status_completed' => 'Completato',
+                'status_cancelled' => 'Ordine annullato',
+                'status_refunded' => 'Rimborsato',
+                'status_failed' => 'Pagamento non riuscito',
+                'fulfilment_unfulfilled' => 'Non ancora spedito',
+                'fulfilment_processing' => 'In preparazione',
+                'fulfilment_fulfilled' => 'Spedito',
+                'fulfilment_dispatched' => 'In transito',
+                'fulfilment_closed' => 'Chiuso',
+                'fulfilment_unknown' => 'Non ancora noto',
+                'case_status_open' => 'Aperto',
+                'case_status_closed' => 'Chiuso',
+                'case_status_resolved' => 'Risolto',
+            ],
+        ];
+        // A regional code (de-DE, fr-CA) is its language, and WordPress writes the same code
+        // with an underscore (de_DE); anything else the panel does not speak falls back to
+        // English, as does a language with no row here.
+        $code = strtolower((string)(preg_split('/[-_]/', $language)[0] ?? ''));
+        return $all[$code] ?? $all['en'];
+    }
+
     public static function public_config(array $cfg): array
     {
         return [
@@ -68,6 +488,7 @@ class TradeGear_Orders
             'amendments' => self::amendments_on($cfg),
             'cutoff' => (string)($cfg['order_cutoff'] ?? 'before_dispatch'),
             'shopName' => html_entity_decode(get_bloginfo('name'), ENT_QUOTES, 'UTF-8'),
+            'strings' => self::strings(TradeGear_Assistant::language()),
         ];
     }
 
@@ -766,46 +1187,47 @@ class TradeGear_Orders
 
     public static function render_panel(string $language): void
     {
+        $s = self::strings($language);
         ?>
         <div id="sd-order-help" class="sd-orders notranslate" translate="no" data-sd-notranslate>
-            <button id="sd-order-open" type="button" class="sd-order-open"><?php esc_html_e('Track an order', 'tradegear'); ?></button>
+            <button id="sd-order-open" type="button" class="sd-order-open"><?php echo esc_html($s['open_button']); ?></button>
             <section id="sd-order-card" class="sd-order-card" aria-live="polite" hidden>
-                <h2 class="sd-order-title"><?php esc_html_e('Order help', 'tradegear'); ?></h2>
+                <h2 class="sd-order-title"><?php echo esc_html($s['title']); ?></h2>
                 <form id="sd-order-start" class="sd-order-form">
-                    <label><?php esc_html_e('Order reference', 'tradegear'); ?><input type="text" name="locator" autocomplete="off" maxlength="120" required></label>
-                    <label><?php esc_html_e('Email used for the order', 'tradegear'); ?><input type="email" name="email" autocomplete="email" maxlength="254" required></label>
-                    <button type="submit" class="sd-order-primary"><?php esc_html_e('Send verification code', 'tradegear'); ?></button>
+                    <label><?php echo esc_html($s['order_reference']); ?><input type="text" name="locator" autocomplete="off" maxlength="120" required></label>
+                    <label><?php echo esc_html($s['email']); ?><input type="email" name="email" autocomplete="email" maxlength="254" required></label>
+                    <button type="submit" class="sd-order-primary"><?php echo esc_html($s['send_code']); ?></button>
                 </form>
                 <form id="sd-order-code" class="sd-order-form" hidden>
-                    <label><?php esc_html_e('Verification code', 'tradegear'); ?><input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label>
-                    <button type="submit" class="sd-order-primary"><?php esc_html_e('Verify order', 'tradegear'); ?></button>
+                    <label><?php echo esc_html($s['code']); ?><input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label>
+                    <button type="submit" class="sd-order-primary"><?php echo esc_html($s['verify']); ?></button>
                 </form>
                 <div id="sd-order-summary" class="sd-order-summary" hidden></div>
                 <form id="sd-order-amend" class="sd-order-form" hidden>
-                    <h3><?php esc_html_e('Correct the shipping address', 'tradegear'); ?></h3>
-                    <p class="sd-order-note"><?php esc_html_e('Only the address you confirm is changed. The order must not have been handed to fulfilment.', 'tradegear'); ?></p>
-                    <label><?php esc_html_e('Address line 1', 'tradegear'); ?><input type="text" name="address1" maxlength="240"></label>
-                    <label><?php esc_html_e('Address line 2', 'tradegear'); ?><input type="text" name="address2" maxlength="240"></label>
-                    <label><?php esc_html_e('City', 'tradegear'); ?><input type="text" name="city" maxlength="240"></label>
-                    <label><?php esc_html_e('State / region', 'tradegear'); ?><input type="text" name="state" maxlength="240"></label>
-                    <label><?php esc_html_e('Postcode', 'tradegear'); ?><input type="text" name="postcode" maxlength="240"></label>
-                    <button type="submit" class="sd-order-primary"><?php esc_html_e('Show exact change', 'tradegear'); ?></button>
+                    <h3><?php echo esc_html($s['amend_title']); ?></h3>
+                    <p class="sd-order-note"><?php echo esc_html($s['amend_note']); ?></p>
+                    <label><?php echo esc_html($s['address1']); ?><input type="text" name="address1" maxlength="240"></label>
+                    <label><?php echo esc_html($s['address2']); ?><input type="text" name="address2" maxlength="240"></label>
+                    <label><?php echo esc_html($s['city']); ?><input type="text" name="city" maxlength="240"></label>
+                    <label><?php echo esc_html($s['state']); ?><input type="text" name="state" maxlength="240"></label>
+                    <label><?php echo esc_html($s['postcode']); ?><input type="text" name="postcode" maxlength="240"></label>
+                    <button type="submit" class="sd-order-primary"><?php echo esc_html($s['show_change']); ?></button>
                 </form>
                 <div id="sd-order-preview" class="sd-order-preview" hidden></div>
                 <div id="sd-order-case" class="sd-order-case" hidden>
-                    <h3><?php esc_html_e('Ask the shop for help', 'tradegear'); ?></h3>
-                    <p class="sd-order-note"><?php esc_html_e('A person can review this case. Your order will be linked only after you agree.', 'tradegear'); ?></p>
-                    <label><?php esc_html_e('Contact email', 'tradegear'); ?><input id="sd-order-contact" type="email" maxlength="254" autocomplete="email"></label>
-                    <label class="sd-order-check"><input id="sd-order-consent" type="checkbox"> <?php esc_html_e('I agree to open a support case for this order', 'tradegear'); ?></label>
-                    <button id="sd-order-case-open" type="button" class="sd-order-primary"><?php esc_html_e('Open a case', 'tradegear'); ?></button>
+                    <h3><?php echo esc_html($s['case_title']); ?></h3>
+                    <p class="sd-order-note"><?php echo esc_html($s['case_note']); ?></p>
+                    <label><?php echo esc_html($s['contact']); ?><input id="sd-order-contact" type="email" maxlength="254" autocomplete="email"></label>
+                    <label class="sd-order-check"><input id="sd-order-consent" type="checkbox"> <?php echo esc_html($s['consent']); ?></label>
+                    <button id="sd-order-case-open" type="button" class="sd-order-primary"><?php echo esc_html($s['open_case']); ?></button>
                     <div id="sd-order-case-status" class="sd-order-case-status" hidden></div>
                     <form id="sd-order-case-message" class="sd-order-form" hidden>
-                        <label><?php esc_html_e('Add a message', 'tradegear'); ?><textarea name="message" maxlength="8000" rows="3"></textarea></label>
-                        <button type="submit" class="sd-order-primary"><?php esc_html_e('Send message', 'tradegear'); ?></button>
+                        <label><?php echo esc_html($s['message']); ?><textarea name="message" maxlength="8000" rows="3"></textarea></label>
+                        <button type="submit" class="sd-order-primary"><?php echo esc_html($s['send_message']); ?></button>
                     </form>
                 </div>
                 <p id="sd-order-error" class="sd-order-error" role="status" hidden></p>
-                <button id="sd-order-close" type="button" class="sd-order-link"><?php esc_html_e('Close order help', 'tradegear'); ?></button>
+                <button id="sd-order-close" type="button" class="sd-order-link"><?php echo esc_html($s['close']); ?></button>
             </section>
         </div>
         <?php

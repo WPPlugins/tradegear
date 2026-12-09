@@ -4,7 +4,7 @@ Tags: translation, multilingual, customer support, chatbot, woocommerce
 Requires at least: 6.9
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.2.1
+Stable tag: 1.2.2
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -141,6 +141,9 @@ Yes. When one of them serves the sitemaps, each language's sitemap at /es/sitema
 No. The distribution includes the PHP source, readable JavaScript/CSS, this readme and the GPL licence. Tests, private configuration and credentials are excluded.
 
 == Changelog ==
+
+= 1.2.2 =
+* The order panel now speaks your customer's language (English, French, German, Italian or Spanish), following the page they are on.
 
 = 1.2.1 =
 * Order help now follows the switch in your TradeGear dashboard, so it works on websites connected with a connection code.
