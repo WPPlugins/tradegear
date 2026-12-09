@@ -9,6 +9,15 @@ class TradeGear_Assistant
     const COOKIE = 'tradegear_assistant_visitor';
     const VERSION = TRADEGEAR_VERSION;
 
+    // Shared chat rules: these mirror src/connectors/core/chat_rules.py, and a test checks they match.
+    const CHAT_PER_VISITOR_MINUTE = 10;
+    const CHAT_PER_ADDRESS_MINUTE = 30;
+    const SUPPORT_PER_VISITOR_MINUTE = 10;
+    const SUPPORT_PER_ADDRESS_MINUTE = 60;
+    const HANDOVERS_PER_VISITOR_HOUR = 6;
+    const HANDOVERS_PER_SITE_HOUR = 60;
+    const MAX_SOURCE_URL = 2048;
+
     public static function config(): array
     {
         $saved = get_option(self::OPTION, []);
@@ -30,7 +39,24 @@ class TradeGear_Assistant
         if (!preg_match('~^https?://[a-z0-9.-]+(?::[0-9]{1,5})?(?:/[^\s]*)?$~iD', $url)) { return ''; }
         $p = wp_parse_url($url);
         if (!$p || empty($p['host']) || isset($p['user']) || isset($p['pass'])) { return ''; }
-        return strtolower($p['scheme'] . '://' . $p['host']) . (isset($p['port']) ? ':' . $p['port'] : '');
+        $scheme = strtolower($p['scheme']);
+        $default = $scheme === 'http' ? 80 : 443;
+        $port = isset($p['port']) ? (int)$p['port'] : null;
+        return $scheme . '://' . strtolower($p['host']) . ($port !== null && $port !== $default ? ':' . $port : '');
+    }
+
+    /** A source link is shown only when it belongs to the site's own origin. */
+    public static function source_allowed(string $url, string $home): bool
+    {
+        if (strlen($url) > self::MAX_SOURCE_URL) { return false; }
+        if (preg_match('/[\s\x00-\x1f\x7f]/', $url)) { return false; }
+        if (!preg_match('~^https?://~i', $url)) { return false; }
+        $link = self::origin($url);
+        $site = self::origin($home);
+        if ($link === '' || $site === '') { return false; }
+        if ($link === $site) { return true; }
+        return strpos($site, 'http://') === 0 && substr_count($site, ':') === 1
+            && $link === 'https://' . substr($site, 7);
     }
 
     public static function configured(array $cfg): bool
@@ -62,10 +88,8 @@ class TradeGear_Assistant
         wp_enqueue_style('sd-assistant', $base . 'assistant.css', [], self::VERSION);
         wp_enqueue_script('sd-assistant', $base . 'assistant.js', [], self::VERSION, true);
         if (TradeGear_Orders::configured(self::config())) {
-            wp_enqueue_style('sd-orders', $base . 'orders.css', ['sd-assistant'], self::VERSION);
-            wp_enqueue_script('sd-orders-address', $base . 'orders-address.js', [], self::VERSION, true);
-            wp_enqueue_script('sd-orders-link', $base . 'orders-link.js', [], self::VERSION, true);
-            wp_enqueue_script('sd-orders', $base . 'orders.js', ['sd-assistant', 'sd-orders-address', 'sd-orders-link'], self::VERSION, true);
+            wp_enqueue_style('sd-order-panel', $base . 'order-panel.css', ['sd-assistant'], self::VERSION);
+            wp_enqueue_script('sd-order-panel', $base . 'order-panel.js', ['sd-assistant'], self::VERSION, true);
         }
     }
 
@@ -79,7 +103,6 @@ class TradeGear_Assistant
             'sessionUrl' => rest_url('sd-translate/v1/assistant/session'),
             'chatUrl' => rest_url('sd-translate/v1/assistant/chat'),
             'supportUrl' => rest_url('sd-translate/v1/assistant/support'),
-            'orders' => TradeGear_Orders::configured($cfg) ? TradeGear_Orders::public_config($cfg) : null,
             'language' => self::language(), 'prefixMap' => $translation['prefix_map'],
             'prefix' => TradeGear_Bootstrap::current_prefix(),
             'fallbackLabels' => [__('Connecting to the shop…', 'tradegear'), __('The chat could not connect. Please try again.', 'tradegear'), __('Try again', 'tradegear')],
@@ -168,11 +191,11 @@ class TradeGear_Assistant
     }
 
     /** Atomic fixed-window counter, using WP's expiring transient option rows. */
-    public static function rate_limit(string $identity, int $limit): bool
+    public static function rate_limit(string $identity, int $limit, int $window = 60): bool
     {
         global $wpdb;
-        $key = 'tradegear_rate_' . hash_hmac('sha256', $identity . ':' . (string)floor(time()/60), wp_salt('auth'));
-        add_option('_transient_timeout_' . $key, time()+120, '', false);
+        $key = 'tradegear_rate_' . hash_hmac('sha256', $identity . ':' . (string)floor(time()/$window), wp_salt('auth'));
+        add_option('_transient_timeout_' . $key, time() + 2 * $window, '', false);
         add_option('_transient_' . $key, 0, '', false);
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Atomic conditional increment; option APIs cannot prevent concurrent requests exceeding the rate limit. No cached counter is read.
         $updated = $wpdb->query($wpdb->prepare(
@@ -213,8 +236,8 @@ class TradeGear_Assistant
             || !TradeGear_Config::valid_language($language)) {
             return self::response(['error'=>__('Invalid message.', 'tradegear')], 400);
         }
-        if (!self::rate_limit('visitor:' . $visitor, 10)
-            || !self::rate_limit('ip:' . sanitize_text_field(wp_unslash($_SERVER['REMOTE_ADDR'] ?? 'unknown')), 30)) {
+        if (!self::rate_limit('visitor:' . $visitor, self::CHAT_PER_VISITOR_MINUTE)
+            || !self::rate_limit('ip:' . sanitize_text_field(wp_unslash($_SERVER['REMOTE_ADDR'] ?? 'unknown')), self::CHAT_PER_ADDRESS_MINUTE)) {
             return self::response(['error'=>__('Please wait a minute before sending another message.', 'tradegear')], 429);
         }
         $upstream = self::upstream('/api/chat', ['message'=>$message, 'sessionId'=>$visitor,
@@ -245,7 +268,7 @@ class TradeGear_Assistant
         $sources = [];
         foreach ((array)($data['sources'] ?? []) as $source) {
             if (is_array($source) && is_string($source['url'] ?? null) && is_string($source['title'] ?? null)
-                && self::origin($source['url']) === self::origin(home_url('/'))) {
+                && self::source_allowed($source['url'], home_url('/'))) {
                 $sources[] = ['title'=>$source['title'], 'url'=>$source['url']];
             }
         }
@@ -298,8 +321,14 @@ class TradeGear_Assistant
             return self::response($invalid, 400);
         }
         $ip = sanitize_text_field(wp_unslash($_SERVER['REMOTE_ADDR'] ?? 'unknown'));
-        if (!self::rate_limit('support:visitor:' . $visitor, 10) || !self::rate_limit('support:ip:' . $ip, 60)) {
+        if (!self::rate_limit('support:visitor:' . $visitor, self::SUPPORT_PER_VISITOR_MINUTE)
+            || !self::rate_limit('support:ip:' . $ip, self::SUPPORT_PER_ADDRESS_MINUTE)) {
             return self::response(['error'=>__('Please wait a minute before trying again.', 'tradegear')], 429);
+        }
+        if ($action === 'accept'
+            && (!self::rate_limit('support:handover:visitor:' . $visitor, self::HANDOVERS_PER_VISITOR_HOUR, 3600)
+                || !self::rate_limit('support:handover:site', self::HANDOVERS_PER_SITE_HOUR, 3600))) {
+            return self::response(['error'=>__('Please wait before trying again.', 'tradegear')], 429);
         }
         $upstream = self::upstream('/api/chat/support/' . $action, $payload, 9);
         $status = is_wp_error($upstream) ? 503 : (int)wp_remote_retrieve_response_code($upstream);

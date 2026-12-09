@@ -113,8 +113,10 @@
           || typeof data.requestId !== 'string' || !/^[a-zA-Z0-9_-]{16,80}$/.test(data.requestId)) return;
       // A validated intent hint, not a model tool call: the order card is an ordinary form
       // the visitor chooses to use, and the model still answers the chat message normally.
-      if (config.orders && /\b(where.*(order|parcel|delivery)|track(ing)?|shipment|dispatch)\b/i.test(data.message))
-        document.getElementById('sd-order-open')?.classList.add('sd-order-suggested');
+      // The order panel draws its own button (order-panel.js); no button, no order help here.
+      const orderButton = document.getElementById('sd-order-open');
+      if (orderButton && /\b(where.*(order|parcel|delivery)|track(ing)?|shipment|dispatch)\b/i.test(data.message))
+        orderButton.classList.add('sd-order-suggested');
       busy = true;
       try {
         const reply = await api(config.chatUrl, {message:data.message,requestId:data.requestId,language:config.language}, session.csrf);
