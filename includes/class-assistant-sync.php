@@ -537,7 +537,22 @@ class TradeGear_Assistant_Sync
             $body = wp_json_encode(['documents' => $documents]);
             $hash = hash('sha256', (string)$body);
             if (!$confirmed && $hash === $status['hash'] && $status['error'] === '') {
-                $status['unchanged_since'] = $status['unchanged_since'] ?: time();   // nothing changed: no request at all
+                $status['unchanged_since'] = $status['unchanged_since'] ?: time();   // nothing changed: no snapshot
+                // Tell the service the content was checked, at most every six hours, so the
+                // assistant's knowledge is not labelled stale merely because nothing changed.
+                if (time() - (int)($status['checked_at'] ?? 0) >= 6 * HOUR_IN_SECONDS) {
+                    $assistant = TradeGear_Assistant::config();
+                    $response = wp_remote_request(rtrim($assistant['api_url'], '/') . '/api/knowledge/checked', [
+                        'method' => 'POST', 'timeout' => 10, 'redirection' => 0, 'sslverify' => true, 'limit_response_size' => 20000,
+                        'headers' => ['Content-Type' => 'application/json', 'Authorization' => 'Bearer ' . $cfg['sync_key'], 'X-Site-Id' => $assistant['site_id']],
+                        'body' => '{}',
+                    ]);
+                    // A failed note changes nothing: the snapshot is still correct, and the next
+                    // unchanged run tries again without showing the merchant an error.
+                    if (!is_wp_error($response) && (int)wp_remote_retrieve_response_code($response) === 200) {
+                        $status['checked_at'] = time();
+                    }
+                }
                 $status['skipped'] = $skipped;
                 update_option(self::STATUS, $status, false);
                 return $status;

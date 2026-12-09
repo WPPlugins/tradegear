@@ -18,23 +18,54 @@ if (!defined('TRADEGEAR_LOADED')) { exit; }
 class TradeGear_Orders
 {
     const ROUTE = 'sd-translate/v1';
+    // The per-site key that signs "ask about this order" email links, fetched from the
+    // assistant service by cron. Kept out of the autoloaded options.
+    const LINK_OPTION = 'tradegear_order_link';
+    // The service's answer about what this site may do. The workspace owns the switch; this
+    // copy is refreshed hourly so a connection-code site follows it without a local checkbox.
+    const CAPABILITIES_OPTION = 'tradegear_order_capabilities';
 
-    public static function configured(?array $cfg = null): bool
+    /** Everything order help needs except the feature switch: a usable credential and Woo. */
+    public static function credentials_ready(?array $cfg = null): bool
     {
         $cfg = $cfg ?? TradeGear_Assistant::config();
-        return !empty($cfg['orders_enabled'])
-            && !empty($cfg['enabled'])
+        return !empty($cfg['enabled'])
             && is_string($cfg['commerce_key'] ?? null) && strlen((string)$cfg['commerce_key']) >= 32
             && is_string($cfg['api_url'] ?? null) && strpos((string)$cfg['api_url'], 'https://') === 0
             && is_string($cfg['site_id'] ?? null) && preg_match('/^[a-zA-Z0-9_-]{1,80}$/D', (string)$cfg['site_id'])
             && class_exists('WooCommerce');
     }
 
+    /** The workspace's lookup switch. Manual installations keep their local option. */
+    public static function lookup_on(array $cfg): bool
+    {
+        if (TradeGear_Config::manual_connection()) { return !empty($cfg['orders_enabled']); }
+        $capabilities = get_option(self::CAPABILITIES_OPTION, null);
+        return is_array($capabilities) && ($capabilities['lookup'] ?? null) === true;
+    }
+
+    /** The workspace's amendment switch; it can never be on while lookup is off. */
+    public static function amendments_on(array $cfg): bool
+    {
+        if (TradeGear_Config::manual_connection()) {
+            return !empty($cfg['orders_enabled']) && !empty($cfg['amendments_enabled']);
+        }
+        $capabilities = get_option(self::CAPABILITIES_OPTION, null);
+        return is_array($capabilities) && ($capabilities['lookup'] ?? null) === true
+            && ($capabilities['amendments'] ?? null) === true;
+    }
+
+    public static function configured(?array $cfg = null): bool
+    {
+        $cfg = $cfg ?? TradeGear_Assistant::config();
+        return self::credentials_ready($cfg) && self::lookup_on($cfg);
+    }
+
     public static function public_config(array $cfg): array
     {
         return [
             'base' => rest_url(self::ROUTE . '/assistant/orders/'),
-            'amendments' => !empty($cfg['amendments_enabled']),
+            'amendments' => self::amendments_on($cfg),
             'cutoff' => (string)($cfg['order_cutoff'] ?? 'before_dispatch'),
             'shopName' => html_entity_decode(get_bloginfo('name'), ENT_QUOTES, 'UTF-8'),
         ];
@@ -48,6 +79,37 @@ class TradeGear_Orders
         // the next step that reads the canonical state.
         add_action('woocommerce_order_status_changed', [self::class, 'status_changed'], 10, 4);
         add_action('tradegear_order_event', [self::class, 'deliver_event'], 10, 4);
+        // The link is built from a cached key only; an email must never wait on the network.
+        add_action('woocommerce_email_after_order_table', [self::class, 'email_link'], 20, 4);
+        add_action('tradegear_order_link_refresh', [self::class, 'refresh_link_key']);
+        // Follow the workspace switch without an admin visit: one hourly read of the site's
+        // capabilities refreshes both the feature state and the email-link key.
+        add_action('init', [self::class, 'ensure_schedule']);
+        // Ask for the key when the merchant is in the admin too, so the first customer email
+        // after order help is switched on already carries the link.
+        add_action('admin_init', [self::class, 'warm_link_key']);
+    }
+
+    public static function ensure_schedule(): void
+    {
+        if (!self::credentials_ready()) { return; }
+        if (wp_next_scheduled('tradegear_order_link_refresh') === false) {
+            wp_schedule_event(time(), 'hourly', 'tradegear_order_link_refresh');
+        }
+    }
+
+    public static function warm_link_key(): void
+    {
+        if (self::credentials_ready()) {
+            $capabilities = get_option(self::CAPABILITIES_OPTION, null);
+            $fetched = is_array($capabilities) && is_int($capabilities['fetched'] ?? null)
+                ? $capabilities['fetched'] : null;
+            if ($fetched === null || time() - $fetched > 10 * 60) {
+                // Never a blocking HTTP call in admin_init: cron does the read.
+                wp_schedule_single_event(time(), 'tradegear_order_link_refresh');
+            }
+        }
+        if (self::configured()) { self::link_key(time()); }
     }
 
     public static function status_changed($orderId, $from, $to, $order): void
@@ -82,6 +144,7 @@ class TradeGear_Orders
             'amend' => 'order_amend', 'confirm' => 'order_confirm',
             'case-offer' => 'case_offer', 'case-accept' => 'case_accept',
             'case-status' => 'case_status', 'case-message' => 'case_message',
+            'link' => 'order_link',
         ];
         foreach ($routes as $path => $method) {
             register_rest_route(self::ROUTE, '/assistant/orders/' . $path, [
@@ -149,6 +212,123 @@ class TradeGear_Orders
         if ($order instanceof WC_Order) { self::submit_snapshot($order); }
         [$status, $answer] = self::call('commerce/verifications', [
             'sessionId' => $visitor, 'locator' => $locator, 'email' => $email, 'language' => $language,
+        ]);
+        return self::respond($status, $answer);
+    }
+
+    /**
+     * The cached signing key, or null when there is no usable one. A missing or stale key
+     * asks cron for a refresh without making the caller wait; the caller simply omits the link.
+     */
+    public static function link_key(int $now): ?array
+    {
+        $saved = get_option(self::LINK_OPTION, null);
+        $fetched = is_array($saved) && is_int($saved['fetched'] ?? null) ? $saved['fetched'] : null;
+        $valid = is_array($saved) && $fetched !== null
+            && is_string($saved['key'] ?? null) && preg_match('/^[0-9a-f]{64}$/D', $saved['key']) === 1
+            && is_int($saved['days'] ?? null) && $saved['days'] >= 1 && $saved['days'] <= 60
+            && $now - $fetched <= 7 * 86400;
+        if (($fetched === null || $now - $fetched > 12 * 3600)
+            && wp_next_scheduled('tradegear_order_link_refresh') === false) {
+            // Scheduled for now: the next cron pass fetches the key before the next email.
+            wp_schedule_single_event($now, 'tradegear_order_link_refresh');
+        }
+        return $valid ? $saved : null;
+    }
+
+    /** Cron: read the site capabilities and cache the email-link key, or forget it. */
+    public static function refresh_link_key(): void
+    {
+        // The credential check, not the feature check: this is how a connection-code site
+        // learns whether the workspace has order help on.
+        if (!self::credentials_ready()) { return; }
+        [$status, $body] = self::call('commerce/capabilities', null, 'GET');
+        if ($status === 200) {
+            update_option(self::CAPABILITIES_OPTION, [
+                'lookup' => ($body['lookup'] ?? null) === true,
+                'amendments' => ($body['amendments'] ?? null) === true,
+                'fetched' => time(),
+            ], false);
+        } elseif (in_array($status, [401, 403, 404], true)) {
+            // The credential or the site is gone: order help is off, not merely unavailable.
+            update_option(self::CAPABILITIES_OPTION,
+                ['lookup' => false, 'amendments' => false, 'fetched' => time()], false);
+            delete_option(self::LINK_OPTION);
+            return;
+        } else {
+            return; // A transient failure never turns order help off or invalidates a key.
+        }
+        $link = is_array($body['orderLink'] ?? null) ? $body['orderLink'] : null;
+        $key = is_string($link['key'] ?? null) ? $link['key'] : '';
+        $days = $link['days'] ?? null;
+        if (preg_match('/^[0-9a-f]{64}$/D', $key) === 1 && is_int($days) && $days >= 1 && $days <= 60) {
+            update_option(self::LINK_OPTION,
+                ['key' => $key, 'days' => $days, 'fetched' => time()], false);
+            return;
+        }
+        // Links are not allowed for this site (any more): stop printing them.
+        delete_option(self::LINK_OPTION);
+    }
+
+    /** The pinned token format. The service verifies it; this site only signs it. */
+    public static function link_token(string $orderId, int $expires, string $key): string
+    {
+        $encoded = rtrim(strtr(base64_encode($orderId), '+/', '-_'), '=');
+        $mac = hash_hmac('sha256', "order-link\nv1\n" . $orderId . "\n" . $expires, $key);
+        return 'v1.' . $encoded . '.' . $expires . '.' . $mac;
+    }
+
+    /**
+     * Adds the link to a customer email. This runs while an email is being sent, so it reads
+     * only a cached key and never contacts the assistant service.
+     */
+    public static function email_link($order, $sent_to_admin, $plain_text, $email = null): void
+    {
+        if (!empty($sent_to_admin) || !self::configured() || !($order instanceof WC_Order)) { return; }
+        $emailId = is_object($email) && isset($email->id) && is_string($email->id) ? $email->id : '';
+        $allowed = apply_filters('tradegear_order_link_emails', ['customer_processing_order',
+            'customer_completed_order', 'customer_on_hold_order', 'customer_invoice',
+            'customer_note', 'customer_refunded_order', 'customer_partially_refunded_order']);
+        if (!is_array($allowed) || !in_array($emailId, $allowed, true)) { return; }
+        $now = time();
+        $key = self::link_key($now);
+        if ($key === null) { return; }
+        $expires = $now + ((int)$key['days'] * 86400);
+        // The token goes in the fragment: it never reaches web-server logs or link scanners.
+        $url = home_url('/') . '#tradegear-order=' . self::link_token((string)$order->get_id(), $expires, $key['key']);
+        if ($plain_text) {
+            echo "\n" . esc_html__('Questions about this order? Ask here:', 'tradegear') . ' ' . esc_url_raw($url) . "\n";
+            return;
+        }
+        echo '<p class="tradegear-order-link"><a href="' . esc_url($url) . '">'
+            . esc_html__('Ask about this order', 'tradegear') . "</a></p>\n";
+    }
+
+    /**
+     * Opens the order panel from an emailed link. The service decides whether the token is
+     * valid; this site only replays a fresh snapshot so the answer is current. The reply never
+     * depends on whether an order with that id exists here.
+     */
+    public static function order_link($request)
+    {
+        $visitor = self::session($request);
+        if ($visitor === '') { return self::response(['error' => __('Session expired. Reopen the chat.', 'tradegear')], 403); }
+        if (!self::limited($visitor, 10, 'link')) { return self::response(['error' => __('Please wait before trying again.', 'tradegear')], 429); }
+        $body = $request->get_json_params();
+        $token = is_array($body) && is_string($body['token'] ?? null) ? $body['token'] : '';
+        $language = is_array($body) && is_string($body['language'] ?? null) ? $body['language'] : 'en';
+        if (!preg_match('/^v1\.[A-Za-z0-9_-]{1,270}\.[0-9]{1,12}\.[0-9a-f]{64}$/D', $token)
+            || !TradeGear_Config::valid_language($language)) {
+            return self::response(['error' => __('This link is not valid. Enter your order details to get a code.', 'tradegear')], 400);
+        }
+        $parts = explode('.', $token);
+        $id = base64_decode(strtr($parts[1], '-_', '+/'), true);
+        $order = is_string($id) && $id !== '' && ctype_digit($id) && function_exists('wc_get_order')
+            ? wc_get_order((int)$id) : null;
+        // Evidence, not authority: a missing order is not reported back to the browser.
+        if ($order instanceof WC_Order) { self::submit_snapshot($order); }
+        [$status, $answer] = self::call('commerce/grants/email-link', [
+            'sessionId' => $visitor, 'token' => $token, 'language' => $language,
         ]);
         return self::respond($status, $answer);
     }
@@ -548,7 +728,9 @@ class TradeGear_Orders
     private static function call(string $suffix, ?array $payload = null, string $method = 'POST'): array
     {
         $cfg = TradeGear_Assistant::config();
-        if (!self::configured($cfg)) { return [503, ['error' => __('Order help is not available.', 'tradegear')]]; }
+        // Credentials, not the feature switch: the capabilities read itself must work while the
+        // workspace has order help off (or before this site has heard from it at all).
+        if (!self::credentials_ready($cfg)) { return [503, ['error' => __('Order help is not available.', 'tradegear')]]; }
         $url = rtrim((string)$cfg['api_url'], '/') . '/site/v1/' . $suffix;
         $args = [
             'method' => $method, 'timeout' => 20, 'redirection' => 0, 'sslverify' => true,

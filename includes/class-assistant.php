@@ -64,7 +64,8 @@ class TradeGear_Assistant
         if (TradeGear_Orders::configured(self::config())) {
             wp_enqueue_style('sd-orders', $base . 'orders.css', ['sd-assistant'], self::VERSION);
             wp_enqueue_script('sd-orders-address', $base . 'orders-address.js', [], self::VERSION, true);
-            wp_enqueue_script('sd-orders', $base . 'orders.js', ['sd-assistant', 'sd-orders-address'], self::VERSION, true);
+            wp_enqueue_script('sd-orders-link', $base . 'orders-link.js', [], self::VERSION, true);
+            wp_enqueue_script('sd-orders', $base . 'orders.js', ['sd-assistant', 'sd-orders-address', 'sd-orders-link'], self::VERSION, true);
         }
     }
 

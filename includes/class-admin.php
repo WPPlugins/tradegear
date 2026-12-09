@@ -198,7 +198,7 @@ class TradeGear_Admin
         <p><a class="button button-primary" href="<?php echo esc_url(self::account_url()); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e('Open dashboard', 'tradegear'); ?></a>
         <a class="button" href="<?php echo esc_url(self::account_url(true)); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e('Create a TradeGear account', 'tradegear'); ?></a></p>
         <div class="notice notice-info inline"><p><strong><?php esc_html_e('External service:', 'tradegear'); ?></strong>
-        <?php esc_html_e('Connecting sends this site\'s origin and connection code to TradeGear. Enabling translation sends page text and URLs; enabling knowledge synchronization sends the selected public pages and products. Opening chat loads the hosted TradeGear page; messages are sent through this site to the assistant service. Features stay off until you enable them.', 'tradegear'); ?></p>
+        <?php esc_html_e('Connecting sends this site\'s origin and connection code to TradeGear. Enabling translation sends page text and URLs; enabling knowledge synchronization sends the selected public pages and products. If you turn on order help in your TradeGear dashboard, the details of an order are sent when a customer asks about it. Opening chat loads the hosted TradeGear page; messages are sent through this site to the assistant service. Features stay off until you enable them.', 'tradegear'); ?></p>
         <p><?php esc_html_e('Review the plugin readme\'s external-services section and your provider\'s terms and privacy policy before connecting. Hosted service:', 'tradegear'); ?> <a href="<?php echo esc_url(TradeGear_Config::document_url('service')); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e('TradeGear service and account information', 'tradegear'); ?></a>.</p></div>
         <?php $notice = get_transient('sd_translate_notice'); if ($notice): ?>
         <div class="notice notice-info"><p><?php echo esc_html($notice); ?></p></div>
@@ -472,6 +472,17 @@ class TradeGear_Admin
                 <tr><th><?php esc_html_e('Business knowledge', 'tradegear'); ?></th><td><label><input type="checkbox" name="sync_enabled" value="1" <?php checked(!empty($sync['enabled'])); ?>> <?php esc_html_e('Automatically share public pages and catalogue content with the assistant', 'tradegear'); ?></label>
                     <p class="description"><?php esc_html_e('Weekly full check, plus automatic updates when content changes. Unchanged content is not sent again.', 'tradegear'); ?></p>
                 </td></tr>
+                <?php if (class_exists('WooCommerce')): $ordersReady = TradeGear_Orders::credentials_ready($assistant); ?>
+                <tr><th><?php esc_html_e('Order help', 'tradegear'); ?></th><td>
+                    <?php if (!$ordersReady): ?>
+                    <p><?php esc_html_e('Reconnect this website from your TradeGear dashboard to create the order credential.', 'tradegear'); ?></p>
+                    <?php elseif (TradeGear_Orders::configured($assistant)): ?>
+                    <p><?php esc_html_e('Order help is on. Customers can check an order from the chat, and order emails carry an “Ask about this order” link. When a customer asks about an order, this website sends that order’s details to TradeGear. Switch it off in your TradeGear dashboard, under Orders and support.', 'tradegear'); ?></p>
+                    <?php else: ?>
+                    <p><?php esc_html_e('Order help is off. Switch it on in your TradeGear dashboard, under Orders and support; this website picks up the change within an hour. When it is on, this website sends an order’s details to TradeGear when a customer asks about that order.', 'tradegear'); ?></p>
+                    <?php endif; ?>
+                </td></tr>
+                <?php endif; ?>
             </table>
             <details data-tradegear-advanced><summary><?php esc_html_e('Advanced: content exclusions, preview and optional credit', 'tradegear'); ?></summary>
             <table class="form-table">

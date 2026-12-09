@@ -22,6 +22,9 @@
   const caseMessageForm = document.getElementById('sd-order-case-message');
   let csrf = null, challenge = null, grant = null, orderId = null, proposal = null, caseGrant = null;
   let currentAddress = {};
+  // What the grant behind the visible summary allows. Null means the answer did not say, and
+  // the site setting decides, exactly as before.
+  let actions = null;
 
   function show(node, visible) { if (node) node.hidden = !visible; }
   function say(text, failed) {
@@ -91,7 +94,10 @@
         : el('p', {className: 'sd-order-note', text: 'The shop has not published a tracking number yet.'}),
       el('p', {className: 'sd-order-note', text: 'Shipping address: ' + [order.shippingAddress?.address1, order.shippingAddress?.city, order.shippingAddress?.postcode].filter(Boolean).join(', ')}));
     show(summary, true);
-    if (config.orders.amendments) {
+    const canAmend = Array.isArray(actions)
+      ? actions.includes('address_correction')
+      : config.orders.amendments;
+    if (canAmend) {
       const address = order.shippingAddress || {};
       currentAddress = address;
       ['address1', 'address2', 'city', 'state', 'postcode'].forEach(field => {
@@ -126,9 +132,12 @@
     show(caseMessageForm, true);
   }
 
-  open.addEventListener('click', () => {
+  function openPanel() {
     panel.hidden = false; show(startForm, true); show(codeForm, false); show(summary, false);
     show(amendForm, false); show(preview, false); show(caseBox, false); say('', false);
+  }
+  open.addEventListener('click', () => {
+    openPanel();
     startForm.elements.namedItem('locator')?.focus();
   });
   close.addEventListener('click', () => { panel.hidden = true; open.focus(); });
@@ -154,6 +163,7 @@
     try {
       const answer = await api('verify', {challenge, code: codeForm.elements.namedItem('code').value.trim()});
       grant = answer.id; orderId = answer.orderId;
+      actions = Array.isArray(answer.actions) ? answer.actions : null;
       show(codeForm, false);
       const order = await api('summary', {grant, orderId});
       renderSummary(order);
@@ -235,4 +245,32 @@
       renderCase(value);
     } catch (error) { say(friendly(error), true); }
   });
+
+  // An emailed "ask about this order" link carries its token in the fragment: this page, not
+  // the web server or a link scanner, is the first to see it. The token is removed from the
+  // address bar before it is used.
+  async function openLinked(token) {
+    openPanel();
+    show(startForm, false);
+    say('Opening your order…', false);
+    try {
+      const answer = await api('link', {token, language: config.language || 'en'});
+      grant = answer.id;
+      orderId = answer.orderId == null ? '' : String(answer.orderId);
+      actions = Array.isArray(answer.actions) ? answer.actions : null;
+      const order = await api('summary', {grant, orderId});
+      renderSummary(order);
+      say('', false);
+    } catch (error) {
+      show(startForm, true);
+      say(error.status === 410
+        ? 'This link has expired. Enter your order details to get a code.'
+        : 'This link could not be used. Enter your order details to get a code.', true);
+    }
+  }
+  const linkedToken = globalThis.sdOrderLinkToken?.(location.hash);
+  if (linkedToken) {
+    history.replaceState(null, '', location.pathname + location.search);
+    openLinked(linkedToken);
+  }
 })();
