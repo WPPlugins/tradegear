@@ -4,40 +4,48 @@ Tags: translation, multilingual, customer support, chatbot, woocommerce
 Requires at least: 6.9
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.2.3
+Stable tag: 1.2.4
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Translate WordPress and WooCommerce with AI. Start free with 3,000 translated words and 20 assistant replies a month.
+Sell and support in languages you don't speak. Your WooCommerce store translated, shoppers answered, and your team's replies translated both ways.
 
 == Description ==
 
-Help customers browse in their language — and ask questions about your business.
+Translate your website, help international customers find your products and answer their questions using your own content. When customers need a person, your team can reply in its own language.
 
-Start with 3,000 translated words a month in one language and 20 completed assistant replies on Free. No card needed. Translate WordPress pages and WooCommerce products, protect your brand names, and check a real page before going live.
-
-The same Free allowance includes a multilingual AI assistant that answers from your published products, pages and policies, with a link back to the page it used. Paid plans add more languages and allowance; translation and AI support together start at US$19/month per website.
+TradeGear is multilingual sales and customer support for WordPress and WooCommerce, and translation is where it starts. The Free plan includes 3,000 translated words in one language and 20 AI replies every 30 days. No card needed. Paid plans add more languages and allowance and start from US$19/month per website.
 
 See TradeGear on a real WordPress shop:
 
 https://www.youtube.com/watch?v=WES4mDKk-UU
 
-= Your whole website, in a familiar language =
+= Website translation =
 
-* Visitors choose their language from a switcher on your pages, and translated pages are served from a local translation store on your own server.
-* Language links and translated sitemaps — WordPress's own, Yoast SEO's or Rank Math's — help each language get found.
+* Translate WordPress pages and WooCommerce products. Visitors choose their language from a switcher on your pages, and translated pages are served from a local translation store on your own server.
 * Protect brand names and key terms, set preferred translations, and review and improve wording from your dashboard.
-* Test mode and search-engine indexability are controlled from WordPress, so you can preview a language before customers see it.
+* Check a real page in test mode before customers see the language.
 * Turn languages off with a retention period, or clear a translation batch explicitly.
 
-= Your knowledge, ready for their questions =
+= Multilingual SEO =
 
-* An optional assistant answers from the public content you choose — pages, products and policies — in the visitor's language.
-* It links back to the page an answer came from.
-* When a relevant question needs follow-up, the assistant can offer to open a case. The visitor chooses whether to share an email address and receives a case reference.
-* Your team can manage and reply to cases in the website’s Support workspace. Visitors can check the case and add a follow-up in the chat.
+* Each language has its own address, such as /fr/, with language links (hreflang) so search engines can find your translated pages.
+* Translated sitemaps — WordPress's own, Yoast SEO's or Rank Math's — list each language's pages.
+* Pages you are still previewing stay out of search; search-engine indexability is controlled from WordPress.
+* An SEO check, run when you ask, reports translated addresses, language links and sitemaps that need attention. No one can promise a ranking.
+
+= AI customer assistant =
+
+* An optional assistant answers in the visitor's language from the public content you choose — pages, products and policies — and can link to the page the answer came from.
 * Public content only. Private pages, password-protected content, drafts, hidden products and customer accounts stay out of the knowledge base.
 * Works with or without WooCommerce; product details, prices and availability sync only when you enable it.
+
+= Customer support, in your own language =
+
+* When the assistant cannot settle a question, the visitor can choose “Talk to a person”. They leave an email address and agree to share the conversation, without starting again.
+* The conversation appears in Customer messages for that website, in your team's language. Your team can take over from the assistant and reply in its own language.
+* The visitor receives the reply in their language by email, and in the chat if they are still there.
+* See the questions your assistant could not answer in the last 7 days, and add the answer it should give.
 
 = How it works =
 
@@ -52,7 +60,7 @@ Need a walkthrough?
 
 = Plans =
 
-The plugin is free software. A Free plan includes 3,000 translated words a month in one language and 20 completed assistant replies, with no card needed; paid plans add more languages and allowance, and translation and AI customer support together start at $19/month, billed monthly in US dollars. A conversation can contain several replies, and each completed reply counts once. When the allowance is used, new replies pause until renewal or an upgrade; there are no automatic overage charges. Current plans and allowances: https://app.tradegear.org/translations
+The plugin is free software. A Free plan includes 3,000 translated words in one language and 20 AI replies every 30 days, with no card needed; paid plans add more languages and allowance and start from $19/month, billed monthly in US dollars. A conversation can contain several replies, and each completed reply counts once. When the allowance is used, new replies pause until renewal or an upgrade; there are no automatic overage charges. Current plans and allowances: https://app.tradegear.org/translations
 
 Using Wix instead of WordPress? The Wix app and its setup guide are at https://app.tradegear.org/translations/wix
 
@@ -71,8 +79,8 @@ The plugin communicates with these services as follows:
 * Translation: when translation is enabled, the plugin sends extracted page text, selected attributes/metadata, page URLs, source/target languages and the site identifier to the translation API. It polls for translated text and account language settings using the site's credential. Account-setting refreshes also communicate with that API once configured. Checkout and WordPress administration, login and REST API paths are excluded by default. Form labels, headings, button text and input placeholders are translated like any other page text; text typed into a field is not sent. Style, code, preformatted, textarea, noscript, SVG, iframe and template content is skipped, while string values inside page scripts can be collected. Account and order pages are not excluded automatically, so add a path exclusion for any page that shows a person their own information. When a language is added, cleared or restored, the plugin also asks for the text of the website's public pages in the background — the home page, pages, product and post categories, products, posts and other public content, up to 1,000 pages, fetched from the site itself — so they are translated before a visitor opens them. TradeGear can also ask the website to do this again for a language; the plugin then reports to the translation API how it went: the language, the number of pages and whether it finished. This counts toward the word allowance. The sd_translate_warm_limit filter changes the number of pages; returning 0 turns it off, and pages are then translated when first visited.
 * Knowledge synchronization: only after enabling it, the plugin periodically sends public pages and/or published, catalogue-visible products to the assistant service. This includes titles, descriptions, URLs, prices and stock status. It excludes drafts, private/password-protected content, hidden products, configured page exclusions and WooCommerce cart, checkout and account pages. Updates and removals are synchronized. The regular check is weekly, with changes queued for earlier synchronization through WordPress cron. Switching knowledge synchronization off asks the assistant service to forget everything this website sent it.
 * Chat: opening the launcher loads the hosted TradeGear chat page in an iframe. Sending a message forwards the message, requested language, random visitor/session identifier and request identifier through WordPress to the assistant service. The iframe receives normal browser network information, including the visitor's IP address. The plugin does not send the WordPress administrator key, orders or customer records to the chat page.
-* Order help (WooCommerce, only when switched on in TradeGear): when a customer asks about an order, the plugin sends that order’s number, status, dates, tracking, shipping name and address, and the email address on it to the assistant service, which emails the customer a one-time code before showing anything. The service keeps these details for a few minutes. So that customer emails can carry an “Ask about this order” link, the plugin also fetches a signing key for the website from the assistant service; the link itself holds only the order’s ID and an expiry date.
-* Support cases: if the visitor accepts a follow-up and consents to sharing their contact details, the service stores their email address and issue in the website’s Support workspace. Checking the case and sending follow-ups use a session-bound case reference. The site team can view the issue, contact email and follow-ups.
+* Order help (WooCommerce, only when switched on in TradeGear): when a customer asks about an order, the plugin sends that order’s number, status, dates, tracking, shipping name and address, and the email address on it to the assistant service, which emails the customer a verification code before showing anything. The service keeps these details for a few minutes. So that customer emails can carry an “Ask about this order” link, the plugin also fetches a signing key for the website from the assistant service; the link itself holds only the order’s ID and an expiry date.
+* Talk to a person: if the visitor accepts a follow-up and consents to sharing their contact details, the service stores their email address and issue in the website’s Customer messages. Checking the conversation and sending follow-ups use a session-bound reference. The site team can view the issue, contact email and follow-ups.
 * Optional diagnostics: the plugin keeps up to 50 technical events locally for seven days. Sharing is off by default and requires a site administrator to opt in under Settings > TradeGear > Troubleshooting and diagnostics. After connection, recent and future events are uploaded in background batches to the assistant service and associated with the registered website in Google Cloud Logging. Only fixed event categories, outcomes, HTTP status codes, plugin version and timestamps are sent — no page text, chat messages, email addresses, visitor identifiers, arbitrary error messages or credentials. These include whether a live translated page was rendered; this is not an installation beacon. TradeGear also retains first-use dates and the latest technical failure for the registered website until its record is erased. The existing site synchronization key authenticates uploads; no Google credentials are installed on WordPress. Uploads use no translation words or assistant replies. Switching sharing off stops future uploads; already delivered events follow the service's cloud log retention policy. Local events can be cleared from the same panel and are removed when the plugin is deleted. Copy setup report creates a local, redacted report for sharing with support and sends nothing itself.
 * SEO verification: only when requested by an administrator, the plugin fetches the site's own pages, robots.txt, feed and sitemaps to report translation/SEO problems. It follows redirects only when they stay on the site.
 * Deactivation: switching the plugin off sends the site identifier and a short reason (deactivated or uninstalled) to the translation API, and switching it back on sends the same two fields with reason activated. Nothing else is included — no page text, no visitor data and no credentials beyond the site's own. The service uses it to pause or resume this website, including its billing.
@@ -103,7 +111,13 @@ Contact: info.tradegear@gmail.com
 The hosted features need a TradeGear account, site connection and applicable allowance. Installing the plugin does not create an account or start a subscription.
 
 = Is there a free plan? =
-Yes. The Free plan includes 3,000 translated words a month in one language and 20 completed assistant replies, with no card needed. Paid plans add more languages and allowance; translation and AI support together start at $19/month, billed monthly in US dollars. A conversation can contain several replies, and each completed reply counts once. When the reply allowance is used, new replies pause until renewal or an upgrade; there are no automatic overage charges. Current plans and allowances: https://app.tradegear.org/translations
+Yes. The Free plan includes 3,000 translated words in one language and 20 AI replies every 30 days, with no card needed. Paid plans add more languages and allowance and start at $19/month, billed monthly in US dollars. A conversation can contain several replies, and each completed reply counts once. When the reply allowance is used, new replies pause until renewal or an upgrade; there are no automatic overage charges. Current plans and allowances: https://app.tradegear.org/translations
+
+= Can a person reply to the customer? =
+Yes. When the assistant cannot settle a question, it offers Talk to a person. If the visitor accepts and leaves an email address, the conversation appears in Customer messages for that website, in your team's language. Your team replies in its own language, and the visitor receives the reply in theirs, by email and in the chat if they are still there.
+
+= Will my translated pages appear in search results? =
+They can be found once a language is live. Each language gets its own address, language links (hreflang) and a translated sitemap, including Yoast SEO and Rank Math sitemaps, and pages you are still previewing stay out of search. No one can promise a ranking.
 
 = What does the assistant know about my business? =
 Only the public content you enable. Knowledge synchronization sends published pages and catalogue-visible products — titles, descriptions, URLs, prices and stock status — and excludes drafts, password-protected content, hidden products, your configured page exclusions, and WooCommerce cart, checkout and account pages. You choose which pages are included and whether products sync, and removals are synchronized. The assistant answers from that content and links back to the page it used. Nothing is sent until an administrator enables knowledge synchronization, and switching it off asks the assistant to forget what it was given.
@@ -141,6 +155,10 @@ Yes. When one of them serves the sitemaps, each language's sitemap at /es/sitema
 No. The distribution includes the PHP source, readable JavaScript/CSS, this readme and the GPL licence. Tests, private configuration and credentials are excluded.
 
 == Changelog ==
+
+= 1.2.4 =
+* "Talk to a person" replaces support cases in the order panel: shoppers see whether your team has replied, in their own language.
+* The order panel's button reads "Your orders", and its messages match the other platforms.
 
 = 1.2.3 =
 * The order panel shows payment and delivery on separate lines, in the same words as on other platforms.

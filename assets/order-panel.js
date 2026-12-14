@@ -7,7 +7,7 @@
   // Shopify locale files. Written as JSON so a test can compare key sets directly. Each
   // platform's config carries its own words and overrides these.
   const DEFAULTS = {
-    "open_button": "Track an order",
+    "open_button": "Your orders",
     "sign_in_prompt": "Sign in to your account to see your orders.",
     "sign_in": "Sign in",
     "no_orders": "No orders in the last 60 days.",
@@ -21,11 +21,11 @@
     "refresh": "Refresh",
     "back": "Back to your orders",
     "track": "Track",
-    "no_tracking": "The shop has not published a tracking number yet.",
+    "no_tracking": "No tracking number yet.",
     "label_separator": ": ",
     "separator": " · ",
     "not_available": "That order is not available.",
-    "too_many": "Please wait a minute before trying again.",
+    "too_many": "Too many tries. Please wait a few minutes and try again.",
     "trouble": "Order help is having trouble just now. Try again.",
     "payment_paid": "Paid",
     "payment_pending": "Payment pending",
@@ -57,11 +57,11 @@
     "state": "State / region",
     "postcode": "Postcode",
     "show_change": "Show exact change",
-    "case_title": "Ask the shop for help",
-    "case_note": "A person can review this case. Your order will be linked only after you agree.",
+    "case_title": "Talk to a person about this order",
+    "case_note": "The shop's team will read your message in their language and reply here in yours. Your order is shared only if you agree.",
     "contact": "Contact email",
-    "consent": "I agree to open a support case for this order",
-    "open_case": "Open a case",
+    "consent": "I agree to share this order with the shop's team",
+    "open_case": "Send to the team",
     "message": "Add a message",
     "send_message": "Send message",
     "close": "Close order help",
@@ -82,25 +82,25 @@
     "after": "After",
     "confirm_note": "This change is not made until you confirm it. The shop checks the order again before writing.",
     "confirm_button": "Confirm address correction",
-    "case_heading": "Case %s",
+    "case_heading": "Sent to the team",
     "handling_team": "with the shop team",
     "handling_assistant": "with the assistant",
     "from_you": "You",
     "from_shop": "Shop",
-    "case_reviewing": "The shop assistant is reviewing the case and will post the next step here.",
+    "case_reviewing": "Waiting for the team. They'll reply here.",
     "sent_notice": "If those details match an order, we sent a code to the email on it.",
     "change_required": "Change at least one address field first.",
     "saved_ok": "The address correction was saved by the shop.",
     "not_made": "The shop did not make the change. Nothing was altered.",
     "checking": "The shop is checking whether the change was saved. Do not repeat the edit; reopen this panel for the result.",
-    "case_contact_required": "Enter a contact email and agree to open a case.",
+    "case_contact_required": "Enter your email and agree to share this order.",
     "the_order": "the order",
     "opening": "Opening your order…",
     "link_expired": "This link has expired. Enter your order details to get a code.",
     "link_failed": "This link could not be used. Enter your order details to get a code.",
-    "case_status_open": "Open",
-    "case_status_closed": "Closed",
-    "case_status_resolved": "Resolved",
+    "case_status_open": "Waiting for the team",
+    "case_status_closed": "The team replied",
+    "case_status_resolved": "The team replied",
     "payment_on_hold": "On hold",
     "payment_failed": "Payment failed"
   };
@@ -448,13 +448,22 @@
         document.getElementById('sd-order-confirm')?.addEventListener('click', confirmAmendment);
       }
 
+      // The shopper sees one of two states, in their language: waiting for the team, or the
+      // team replied. The service's own next-step sentence is English only, so it is not shown.
+      // The conversation copied in at hand-over ends with the assistant's turns (author
+      // "assistant"); only a person from the team counts as a reply.
+      function teamReplied(ticket, messages) {
+        if (['waiting_customer', 'resolved', 'spam'].includes(ticket.status)) return true;
+        const people = (Array.isArray(messages) ? messages : [])
+          .filter(message => message && typeof message.fromCustomer === 'boolean' && message.author !== 'assistant');
+        return people.length > 0 && people[people.length - 1].fromCustomer === false;
+      }
+
       function renderCase(value) {
-        const status = label('case_status_', value.ticket?.status || 'open');
-        const handling = value.ticket?.handling === 'team' ? S.handling_team : S.handling_assistant;
+        const replied = teamReplied(value.ticket || {}, value.messages);
         caseStatus.replaceChildren(
-          element('h4', { text: format(S.case_heading, String(value.ticket?.id || '').slice(0, 8)) }),
-          element('p', { className: 'sd-order-status', text: status + S.separator + handling }),
-          element('p', { className: 'sd-order-note', text: value.ticket?.nextStep || '' }),
+          element('h4', { text: format(S.case_heading) }),
+          element('p', { className: 'sd-order-status', text: replied ? S.case_status_resolved : S.case_reviewing }),
           element('ol', { className: 'sd-order-messages' }, ...(value.messages || []).map(message =>
             element('li', {}, element('strong', { text: message.fromCustomer ? S.from_you : S.from_shop }), ' ', message.body))));
         show(caseStatus, true);
