@@ -219,8 +219,8 @@ class TradeGear_Assistant_Sync
      */
     public static function build(array $cfg): array
     {
-        [$documents, $skipped] = self::build_step($cfg, 0);
-        return [$documents, $skipped];
+        $built = self::build_step($cfg, 0);
+        return [$built[0], $built[1]];
     }
 
     /** Where a partial build got to, or a fresh start if there is none (or it has gone stale). */
@@ -229,8 +229,9 @@ class TradeGear_Assistant_Sync
         $saved = get_option(self::BUILD, []);
         if (!is_array($saved) || empty($saved['started']) || !isset($saved['stage'])
             || time() - (int)$saved['started'] > self::BUILD_MAX_AGE) {
-            return ['started' => time(), 'stage' => 'pages', 'cursor' => 1, 'documents' => [], 'skipped' => []];
+            return ['started' => time(), 'stage' => 'pages', 'cursor' => 1, 'documents' => [], 'skipped' => [], 'undescribed' => []];
         }
+        if (!isset($saved['undescribed'])) { $saved['undescribed'] = []; }   // started by an older version
         return $saved;
     }
 
@@ -243,7 +244,8 @@ class TradeGear_Assistant_Sync
      * documents it has so far, and the next tick carries on instead of starting from nothing.
      *
      * @param float $budget seconds this run may spend reading, or 0 to finish however long it takes
-     * @return array{0: array<int,array<string,string>>, 1: array<int,string>, 2: bool} documents, notes, finished
+     * @return array{0: array<int,array<string,string>>, 1: array<int,string>, 2: bool, 3: array<int,array{id:int,title:string}>}
+     *         documents, notes, finished, and the products that have no description
      */
     public static function build_step(array $cfg, float $budget): array
     {
@@ -269,7 +271,7 @@ class TradeGear_Assistant_Sync
                     'orderby' => 'ID', 'order' => 'ASC']);
                 $batch = is_array($batch) ? $batch : [];
                 foreach ($batch as $product) {
-                    foreach (self::product_documents($product, $state['skipped']) as $doc) { $state['documents'][] = $doc; }
+                    foreach (self::product_documents($product, $state['skipped'], $state['undescribed']) as $doc) { $state['documents'][] = $doc; }
                 }
                 if (count($batch) < 100) { $state['stage'] = 'done'; }
                 else { $state['cursor'] = (int)$state['cursor'] + 1; }
@@ -278,11 +280,11 @@ class TradeGear_Assistant_Sync
             }
             if ($deadline > 0 && $state['stage'] !== 'done' && microtime(true) >= $deadline) {
                 update_option(self::BUILD, $state, false);
-                return [$state['documents'], $state['skipped'], false];
+                return [$state['documents'], $state['skipped'], false, $state['undescribed']];
             }
         }
         delete_option(self::BUILD);
-        return [$state['documents'], $state['skipped'], true];
+        return [$state['documents'], $state['skipped'], true, $state['undescribed']];
     }
 
     /** How far a partial build has got, for the settings screen. */
@@ -352,7 +354,7 @@ class TradeGear_Assistant_Sync
      *
      * @return array<int,array{id:string,title:string,url:string,text:string}>
      */
-    private static function product_documents($product, array &$skipped): array
+    private static function product_documents($product, array &$skipped, array &$undescribed): array
     {
         if (!is_object($product)) { return []; }
         $id = (int)$product->get_id();
@@ -369,11 +371,14 @@ class TradeGear_Assistant_Sync
 
         $body = [];
         foreach (self::variations($product, $id, $skipped) as $line) { $body[] = $line; }
+        foreach (self::product_facts($product) as $line) { $body[] = $line; }
+        $described = false;
         foreach ([(string)$product->get_short_description(), (string)$product->get_description()] as $html) {
             // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress's own the_content filter is applied so the text matches what a visitor reads.
             $text = self::visible_text((string)apply_filters('the_content', $html));
-            if ($text !== '') { $body[] = rtrim($text, '.') . '.'; }
+            if ($text !== '') { $body[] = rtrim($text, '.') . '.'; $described = true; }
         }
+        if (!$described) { $undescribed[] = ['id' => $id, 'title' => $name]; }
         $text = trim($header . ' ' . implode(' ', $body));
         if (mb_strlen($text) <= self::MAX_TEXT) {
             return [['id' => 'product-' . $id, 'title' => $name, 'url' => $url, 'text' => $text]];
@@ -386,6 +391,72 @@ class TradeGear_Assistant_Sync
                 'url' => $url, 'text' => $header . ' ' . $part];
         }
         return $documents;
+    }
+
+    /**
+     * The public facts WooCommerce already shows on a product page: its categories, its tags and
+     * the attributes marked "visible on the product page". Nothing is invented, and a fact that
+     * cannot be read on this WooCommerce version is simply left out.
+     *
+     * @return array<int,string> short statements, one per line
+     */
+    private static function product_facts($product): array
+    {
+        $lines = [];
+        $categories = self::term_names($product, 'get_category_ids', 'product_cat');
+        if ($categories) { $lines[] = 'Categories: ' . implode(', ', $categories) . '.'; }
+        $tags = self::term_names($product, 'get_tag_ids', 'product_tag');
+        if ($tags) { $lines[] = 'Tags: ' . implode(', ', $tags) . '.'; }
+        if (!method_exists($product, 'get_attributes')) { return $lines; }
+
+        $attributes = 0;
+        foreach ((array)$product->get_attributes() as $attribute) {
+            if ($attributes >= 10) { break; }
+            if (!is_object($attribute) || !method_exists($attribute, 'get_visible') || !method_exists($attribute, 'get_variation')
+                || $attribute->get_visible() !== true || $attribute->get_variation() === true) { continue; }
+            $values = self::attribute_values($attribute, $product);
+            if (!$values) { continue; }
+            $label = '';
+            if (method_exists($attribute, 'get_name') && function_exists('wc_attribute_label')) {
+                $label = self::visible_text((string)wc_attribute_label((string)$attribute->get_name(), $product));
+            }
+            if ($label === '') { continue; }
+            $lines[] = rtrim($label, '.') . ': ' . implode(', ', $values) . '.';
+            $attributes++;
+        }
+        return $lines;
+    }
+
+    /** A product's public term names, in the shop's own words, without duplicates. */
+    private static function term_names($product, string $method, string $taxonomy): array
+    {
+        if (!method_exists($product, $method) || !function_exists('get_term')) { return []; }
+        $names = [];
+        foreach ((array)$product->$method() as $term_id) {
+            $term = get_term($term_id, $taxonomy);
+            if (!is_object($term) || !isset($term->name)) { continue; }
+            $name = self::visible_text((string)$term->name);
+            if ($name !== '' && !in_array($name, $names, true)) { $names[] = $name; }
+        }
+        return array_slice($names, 0, 20);
+    }
+
+    /** One attribute's options as a shopper reads them; taxonomy attributes store ids, not names. */
+    private static function attribute_values($attribute, $product): array
+    {
+        if (method_exists($attribute, 'is_taxonomy') && $attribute->is_taxonomy()) {
+            if (!method_exists($attribute, 'get_name') || !method_exists($product, 'get_id')
+                || !function_exists('wc_get_product_terms')) { return []; }
+            $options = wc_get_product_terms((int)$product->get_id(), (string)$attribute->get_name(), ['fields' => 'names']);
+        } else {
+            $options = method_exists($attribute, 'get_options') ? $attribute->get_options() : [];
+        }
+        $values = [];
+        foreach ((array)$options as $option) {
+            $value = self::visible_text((string)$option);
+            if ($value !== '' && !in_array($value, $values, true)) { $values[] = $value; }
+        }
+        return array_slice($values, 0, 20);
     }
 
     /**
@@ -435,7 +506,8 @@ class TradeGear_Assistant_Sync
     {
         $saved = get_option(self::STATUS, []);
         return array_merge(['last_attempt' => 0, 'last_success' => 0, 'documents' => 0, 'products' => 0, 'pages' => 0,
-            'hash' => '', 'error' => '', 'skipped' => [], 'unchanged_since' => 0, 'building' => 0], is_array($saved) ? $saved : []);
+            'hash' => '', 'error' => '', 'skipped' => [], 'undescribed_count' => 0, 'undescribed' => [],
+            'unchanged_since' => 0, 'building' => 0], is_array($saved) ? $saved : []);
     }
 
     private static function lock(): bool
@@ -509,12 +581,14 @@ class TradeGear_Assistant_Sync
             // Business knowledge switched off is the same decision for every source at once.
             if ($withdraw || !self::has_source($cfg)) { return self::clear($cfg, $status); }
             $budget = $confirmed ? 0 : (float)apply_filters('sd_translate_assistant_build_seconds', self::BUILD_SECONDS);
-            [$documents, $skipped, $complete] = self::build_step($cfg, $budget);
+            [$documents, $skipped, $complete, $undescribed] = self::build_step($cfg, $budget);
             if (!$complete) {
                 // Nothing is sent until the picture is complete: a partial snapshot would read
                 // to the assistant as "everything else was deleted".
                 $status['building'] = count($documents);
                 $status['skipped'] = $skipped;
+                $status['undescribed_count'] = count($undescribed);
+                $status['undescribed'] = array_slice($undescribed, 0, 5);
                 update_option(self::STATUS, $status, false);
                 if (!wp_next_scheduled(self::HOOK)) { wp_schedule_single_event(time() + 1, self::HOOK); }
                 return $status;
@@ -554,6 +628,8 @@ class TradeGear_Assistant_Sync
                     }
                 }
                 $status['skipped'] = $skipped;
+                $status['undescribed_count'] = count($undescribed);
+                $status['undescribed'] = array_slice($undescribed, 0, 5);
                 update_option(self::STATUS, $status, false);
                 return $status;
             }
@@ -577,7 +653,8 @@ class TradeGear_Assistant_Sync
             $products = 0;
             foreach ($documents as $doc) { $products += strpos($doc['id'], 'product-') === 0 ? 1 : 0; }
             $status = array_merge($status, ['last_success' => time(), 'documents' => $count, 'products' => $products,
-                'pages' => $count - $products, 'hash' => $hash, 'error' => '', 'skipped' => $skipped, 'unchanged_since' => 0]);
+                'pages' => $count - $products, 'hash' => $hash, 'error' => '', 'skipped' => $skipped,
+                'undescribed_count' => count($undescribed), 'undescribed' => array_slice($undescribed, 0, 5), 'unchanged_since' => 0]);
             update_option(self::STATUS, $status, false);
             TradeGear_Diagnostics::record('knowledge_sync', 'ok', 200);
             return $status;
@@ -640,6 +717,18 @@ class TradeGear_Assistant_Sync
         <?php if ($status['error'] !== ''): ?><div class="notice notice-error inline"><p><strong><?php esc_html_e('Last run failed:', 'tradegear'); ?></strong> <?php echo esc_html($status['error']); ?></p></div><?php endif; ?>
         <p><?php if ($status['last_success']): ?><?php esc_html_e('Last synchronized', 'tradegear'); ?> <strong><?php echo esc_html(wp_date($fmt, (int)$status['last_success'])); ?></strong>: <?php echo (int)$status['documents']; ?> <?php esc_html_e('documents (', 'tradegear'); ?><?php echo (int)$status['products']; ?> <?php esc_html_e('products,', 'tradegear'); ?> <?php echo (int)$status['pages']; ?> <?php esc_html_e('page sections).', 'tradegear'); ?><?php if ($status['unchanged_since']): ?> <?php esc_html_e('Checked since, nothing had changed.', 'tradegear'); ?><?php endif; ?><?php else: ?><?php esc_html_e('Not synchronized yet.', 'tradegear'); ?><?php endif; ?></p>
         <?php if ($status['skipped']): ?><p><?php esc_html_e('Left out deliberately:', 'tradegear'); ?></p><ul style="list-style:disc;margin-left:2em"><?php foreach ((array)$status['skipped'] as $note): ?><li><?php echo esc_html((string)$note); ?></li><?php endforeach; ?></ul><?php endif; ?>
+        <?php if ((int)$status['undescribed_count'] > 0): ?>
+        <?php $undescribed = array_slice((array)$status['undescribed'], 0, 5); ?>
+        <p><?php /* translators: %d: number of products with no description */ echo esc_html(sprintf(_n('%d product has no description, so the assistant knows only its name, price, stock, variations, categories, tags and visible attributes:',
+            '%d products have no description, so the assistant knows only their name, price, stock, variations, categories, tags and visible attributes:',
+            (int)$status['undescribed_count'], 'tradegear'), (int)$status['undescribed_count'])); ?></p>
+        <ul style="list-style:disc;margin-left:2em"><?php foreach ($undescribed as $item): ?><li><?php
+            $edit = function_exists('get_edit_post_link') ? (string)get_edit_post_link((int)($item['id'] ?? 0), 'raw') : '';
+            if ($edit !== ''): ?><a href="<?php echo esc_url($edit); ?>"><?php echo esc_html((string)($item['title'] ?? '')); ?></a><?php
+            else: echo esc_html((string)($item['title'] ?? '')); endif; ?></li><?php endforeach; ?></ul>
+        <?php if ((int)$status['undescribed_count'] > count($undescribed)): ?><p><?php /* translators: %d: number of further products with no description */ echo esc_html(sprintf(__('and %d more.', 'tradegear'), (int)$status['undescribed_count'] - count($undescribed))); ?></p><?php endif; ?>
+        <p><?php esc_html_e('Add a description to help the assistant answer.', 'tradegear'); ?></p>
+        <?php endif; ?>
         <?php
     }
 }
