@@ -2,7 +2,7 @@
 /**
  * Plugin Name: TradeGear – AI Translation & Multilingual Customer Assistant
  * Description: AI translation for your WordPress or WooCommerce site, and an assistant that answers customers in their own language. Connect with a code from your TradeGear dashboard.
- * Version:     1.2.5
+ * Version:     1.2.6
  * Author:      TradeGear
  * Plugin URI:  https://app.tradegear.org/translations
  * Requires at least: 6.9
@@ -25,7 +25,7 @@ if (defined('TRADEGEAR_LOADED') || defined('SD_TRANSLATE_LOADED')) { return; }
 
 define('TRADEGEAR_LOADED', true);
 define('TRADEGEAR_FILE', __FILE__);
-define('TRADEGEAR_VERSION', '1.2.5');
+define('TRADEGEAR_VERSION', '1.2.6');
 
 require_once __DIR__ . '/includes/class-config.php';
 require_once __DIR__ . '/includes/class-diagnostics.php';
@@ -547,6 +547,14 @@ if (!defined('TRADEGEAR_TEST')) {
         return $schedules;
     });
     add_action('plugins_loaded', [TradeGear_Bootstrap::class, 'boot']);
+    // WooCommerce order storage (HPOS): orders are read and changed only through WooCommerce's
+    // own API (wc_get_order, WC_Order_Query, WC_Order), so either storage works. Declaring it
+    // stops WooCommerce flagging the plugin as incompatible.
+    add_action('before_woocommerce_init', function () {
+        if (class_exists('\Automattic\WooCommerce\Utilities\FeaturesUtil')) {
+            \Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility('custom_order_tables', __FILE__, true);
+        }
+    });
     add_action('wp_enqueue_scripts', [TradeGear_Bootstrap::class, 'enqueue_switcher']);
     add_action(TradeGear_Client::CRON_HOOK, function () {
         TradeGear_Client::sync_configuration(TradeGear_Bootstrap::config());

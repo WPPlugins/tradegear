@@ -4,7 +4,7 @@ Tags: translation, multilingual, customer support, chatbot, woocommerce
 Requires at least: 6.9
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.2.5
+Stable tag: 1.2.6
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -155,6 +155,9 @@ Yes. When one of them serves the sitemaps, each language's sitemap at /es/sitema
 No. The distribution includes the PHP source, readable JavaScript/CSS, this readme and the GPL licence. Tests, private configuration and credentials are excluded.
 
 == Changelog ==
+
+= 1.2.6 =
+* Declares compatibility with WooCommerce's High-Performance Order Storage (HPOS), so WooCommerce no longer lists the plugin as incompatible. Orders are read and changed only through WooCommerce's own functions, so both order storage modes work.
 
 = 1.2.5 =
 * A product with no description now reaches the assistant with the categories, tags and visible attributes its page already shows.
